@@ -6,8 +6,9 @@ document.addEventListener('DOMContentLoaded', () => {
     const addPlayerBtn = document.getElementById('add-player-btn');
     const generateScheduleBtn = document.getElementById('generate-schedule-btn');
     const playerSetupSection = document.getElementById('player-setup-section');
-    const tournamentSetupSection = document.getElementById('tournament-setup-section');
     const resultsHr = document.querySelector('.results-hr');
+    const editPlayersBtn = document.getElementById('edit-players-btn');
+    const resetTournamentBtn = document.getElementById('reset-tournament-btn');
 
     // --- App State (managed by Firebase listener) ---
     let players = { male: [], female: [] };
@@ -118,18 +119,30 @@ document.addEventListener('DOMContentLoaded', () => {
         }
         return newSchedule;
     };
+
+    const resetTournament = () => {
+        if (typeof firebase !== 'undefined') {
+            const tournamentRef = firebase.database().ref('tournament');
+            tournamentRef.remove();
+        }
+    };
     
     // --- Rendering and Calculations ---
     function renderAll() {
         const hasSchedules = (schedules.male && schedules.male.length > 0) || (schedules.female && schedules.female.length > 0);
 
         if (hasSchedules) {
-            playerSetupSection.classList.add('hidden');
-            tournamentSetupSection.classList.add('hidden');
+            playerSetupSection.classList.add('hidden'); // Hide player setup by default
+            generateScheduleBtn.classList.add('hidden');
+            editPlayersBtn.classList.remove('hidden');
+            resetTournamentBtn.classList.remove('hidden');
+            editPlayersBtn.textContent = 'Edit Players'; // Reset text on render
             resultsHr.classList.remove('hidden');
         } else {
             playerSetupSection.classList.remove('hidden');
-            tournamentSetupSection.classList.remove('hidden');
+            generateScheduleBtn.classList.remove('hidden');
+            editPlayersBtn.classList.add('hidden');
+            resetTournamentBtn.classList.add('hidden');
             resultsHr.classList.add('hidden');
         }
 
@@ -236,17 +249,14 @@ document.addEventListener('DOMContentLoaded', () => {
         ['male', 'female'].forEach(gender => {
             if (players[gender]) {
                 const playerPool = [...players[gender]];
-                // Everyone gets 1 point for participation
                 playerPool.forEach(p => {
                     if (housePoints[p.house] !== undefined) {
                         housePoints[p.house] += 1;
                     }
                 });
 
-                // Sort players to find winners
                 playerPool.sort((a, b) => (b.w - a.w) || (b.pd - a.pd));
 
-                // Award points for top 3
                 for (let i = 0; i < 3 && i < playerPool.length; i++) {
                     const player = playerPool[i];
                     if (housePoints[player.house] !== undefined) {
@@ -256,7 +266,6 @@ document.addEventListener('DOMContentLoaded', () => {
             }
         });
 
-        // Update the UI
         for (const house in housePoints) {
             const scoreElement = document.querySelector(`#house-${house.toLowerCase()} .house-score`);
             if (scoreElement) {
@@ -270,6 +279,16 @@ document.addEventListener('DOMContentLoaded', () => {
     playerNameInput.addEventListener('keypress', (e) => { if (e.key === 'Enter') addPlayer(); });
     playerYearInput.addEventListener('keypress', (e) => { if (e.key === 'Enter') addPlayer(); });
     generateScheduleBtn.addEventListener('click', generateAllSchedules);
+    resetTournamentBtn.addEventListener('click', resetTournament);
+    
+    editPlayersBtn.addEventListener('click', () => {
+        playerSetupSection.classList.toggle('hidden');
+        if (playerSetupSection.classList.contains('hidden')) {
+            editPlayersBtn.textContent = 'Edit Players';
+        } else {
+            editPlayersBtn.textContent = 'Done Editing';
+        }
+    });
 
     document.body.addEventListener('change', (e) => {
         if (e.target.classList.contains('score-input')) {
