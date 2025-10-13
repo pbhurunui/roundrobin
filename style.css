@@ -64,7 +64,7 @@ h3 {
 }
 .house-points-grid {
     display: grid;
-    grid-template-columns: repeat(4, 1fr);
+    grid-template-columns: repeat(auto-fit, minmax(120px, 1fr));
     gap: 15px;
     margin-top: 15px;
 }
@@ -107,6 +107,11 @@ h3 {
 }
 .player-input button {
     grid-column: 1 / -1; /* Span across all columns */
+}
+.button-group {
+    display: flex;
+    gap: 15px;
+    justify-content: center;
 }
 
 
@@ -156,6 +161,17 @@ button:disabled {
     cursor: not-allowed;
 }
 
+#edit-players-btn, #finish-tournament-btn {
+    background-color: transparent;
+    border: 2px solid #D4AF37;
+    color: #D4AF37;
+}
+
+#edit-players-btn:hover, #finish-tournament-btn:hover {
+    background-color: #D4AF37;
+    color: #042f1c;
+}
+
 .gender-selector label { cursor: pointer; color: #C0C0C0; }
 
 /* --- Player Lists --- */
@@ -179,7 +195,7 @@ button:disabled {
 }
 .delete-btn:hover { background-color: #c0392b; color: #FFFFFF; border-color: #c0392b; }
 
-/* --- Schedule & Standings --- */
+/* --- Schedule, Standings & History --- */
 .hidden { display: none; }
 hr { border: none; border-top: 1px solid #D4AF37; margin: 40px 0; }
 .round { margin-bottom: 25px; }
@@ -190,6 +206,14 @@ hr { border: none; border-top: 1px solid #D4AF37; margin: 40px 0; }
     background-color: #042f1c; padding: 12px;
     border-radius: 6px;
     border: 1px solid #4A2A6C;
+}
+.score-display {
+    text-align: center;
+    font-weight: 700;
+    font-size: 1.1rem;
+    padding: 5px;
+    background-color: #0a4d3a;
+    border-radius: 4px;
 }
 
 .player-name { font-weight: 700; }
@@ -209,4 +233,19 @@ th {
 tbody tr { transition: background-color 0.2s; }
 tbody tr:hover { background-color: #0a4d3a; }
 
+.history-section {
+    padding: 20px 0;
+}
+.history-section h2 {
+    text-align: center;
+}
+#history-select {
+    width: 100%;
+    margin-top: 10px;
+}
+#archived-tournament-view {
+    margin-top: 20px;
+    padding-top: 20px;
+    border-top: 2px solid #D4AF37;
+}
 
