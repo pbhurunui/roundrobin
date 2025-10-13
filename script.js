@@ -92,7 +92,6 @@ document.addEventListener('DOMContentLoaded', () => {
             const playersRef = firebase.database().ref(`active_tournament/players/${gender}`);
             const scheduleRef = firebase.database().ref(`active_tournament/schedules/${gender}`);
             
-            // This is the crucial fix: when a player is removed, the schedule is also removed.
             playersRef.set(updatedPlayers);
             scheduleRef.remove();
         }
@@ -288,42 +287,49 @@ document.addEventListener('DOMContentLoaded', () => {
 
     const calculateHousePoints = (playersData, schedulesData) => {
         const housePoints = { Mason: 0, Sheppard: 0, Sumner: 0, Taylor: 0 };
-        const pointsMapping = [5, 3, 1]; // 1st, 2nd, 3rd
+        const pointsMapping = [5, 3, 1];
 
-        const maleTournamentExists = playersData.male && playersData.male.length > 0 && schedulesData.male && schedulesData.male.length > 0;
-        const femaleTournamentExists = playersData.female && playersData.female.length > 0 && schedulesData.female && schedulesData.female.length > 0;
+        const activeTournamentGenders = [];
+        if (playersData.male && playersData.male.length > 0 && schedulesData.male && schedulesData.male.length > 0) {
+            activeTournamentGenders.push('male');
+        }
+        if (playersData.female && playersData.female.length > 0 && schedulesData.female && schedulesData.female.length > 0) {
+            activeTournamentGenders.push('female');
+        }
 
-        if (!maleTournamentExists && !femaleTournamentExists) {
+        if (activeTournamentGenders.length === 0) {
             for (const house in housePoints) {
                 document.querySelector(`#house-${house.toLowerCase()} .house-score`).textContent = 0;
             }
             return;
         }
 
-        const allActiveTournamentsFinished = 
-            (!maleTournamentExists || isTournamentFinished('male', schedulesData)) &&
-            (!femaleTournamentExists || isTournamentFinished('female', schedulesData));
+        const allFinished = activeTournamentGenders.every(gender => isTournamentFinished(gender, schedulesData));
 
-        if (allActiveTournamentsFinished) {
-            ['male', 'female'].forEach(gender => {
-                if (isTournamentFinished(gender, schedulesData)) {
-                    const playerPool = [...playersData[gender]];
-                    playerPool.forEach(p => {
-                        if (housePoints[p.house] !== undefined) housePoints[p.house] += 1;
-                    });
-                    playerPool.sort((a, b) => (b.w - a.w) || (b.pd - a.pd));
-                    for (let i = 0; i < 3 && i < playerPool.length; i++) {
-                        const player = playerPool[i];
-                        if (housePoints[player.house] !== undefined) housePoints[player.house] += pointsMapping[i];
+        if (allFinished) {
+            activeTournamentGenders.forEach(gender => {
+                const playerPool = [...playersData[gender]];
+                playerPool.sort((a, b) => (b.w - a.w) || (b.pd - a.pd));
+                
+                // **FIXED LOGIC HERE**
+                playerPool.forEach((player, index) => {
+                    if (housePoints[player.house] !== undefined) {
+                        if (index < pointsMapping.length) {
+                            // Award points for 1st, 2nd, 3rd
+                            housePoints[player.house] += pointsMapping[index];
+                        } else {
+                            // Award 1 point for participation for everyone else
+                            housePoints[player.house] += 1;
+                        }
                     }
-                }
+                });
             });
         }
 
         for (const house in housePoints) {
             const scoreElement = document.querySelector(`#house-${house.toLowerCase()} .house-score`);
             if (scoreElement) {
-                scoreElement.textContent = allActiveTournamentsFinished ? housePoints[house] : "-";
+                scoreElement.textContent = allFinished ? housePoints[house] : "-";
             }
         }
     };
