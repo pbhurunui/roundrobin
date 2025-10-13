@@ -1,9 +1,13 @@
 document.addEventListener('DOMContentLoaded', () => {
     // --- DOM Elements ---
     const playerNameInput = document.getElementById('player-name');
+    const playerYearInput = document.getElementById('player-year');
+    const playerHouseSelect = document.getElementById('player-house');
     const addPlayerBtn = document.getElementById('add-player-btn');
     const generateScheduleBtn = document.getElementById('generate-schedule-btn');
-    const playerSetupSection = document.getElementById('player-setup-section'); // <-- Added this
+    const playerSetupSection = document.getElementById('player-setup-section');
+    const tournamentSetupSection = document.getElementById('tournament-setup-section');
+    const resultsHr = document.querySelector('.results-hr');
 
     // --- App State (managed by Firebase listener) ---
     let players = { male: [], female: [] };
@@ -14,12 +18,14 @@ document.addEventListener('DOMContentLoaded', () => {
         male: {
             list: document.getElementById('male-player-list'),
             tournamentArea: document.getElementById('male-tournament-area'),
+            scheduleArea: document.getElementById('male-schedule-area'),
             scheduleOutput: document.getElementById('male-schedule-output'),
             standingsBody: document.querySelector('#male-standings-table tbody')
         },
         female: {
             list: document.getElementById('female-player-list'),
             tournamentArea: document.getElementById('female-tournament-area'),
+            scheduleArea: document.getElementById('female-schedule-area'),
             scheduleOutput: document.getElementById('female-schedule-output'),
             standingsBody: document.querySelector('#female-standings-table tbody')
         }
@@ -27,10 +33,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
     // --- Firebase: The Single Source of Truth ---
     function setupRealtimeListener() {
-        if (typeof firebase === 'undefined') {
-            console.error("Firebase is not initialized.");
-            return;
-        }
+        if (typeof firebase === 'undefined') return;
         const db = firebase.database();
         const tournamentRef = db.ref('tournament');
 
@@ -44,32 +47,28 @@ document.addEventListener('DOMContentLoaded', () => {
                 schedules = { male: [], female: [] };
             }
             renderAll();
-        }, (error) => {
-            console.error("Firebase read failed:", error);
         });
     }
     
     // --- Main Logic (Functions now write directly to Firebase) ---
     const addPlayer = () => {
         const name = playerNameInput.value.trim();
+        const year = playerYearInput.value.trim();
+        const house = playerHouseSelect.value;
         const gender = document.querySelector('input[name="gender"]:checked').value;
 
-        if (name && typeof firebase !== 'undefined') {
+        if (name && year && typeof firebase !== 'undefined') {
             const currentPlayers = players[gender] || [];
+            if (currentPlayers.some(p => p.name.toLowerCase() === name.toLowerCase())) return;
             
-            if (currentPlayers.some(p => p.name.toLowerCase() === name.toLowerCase())) {
-                console.warn("Player already exists.");
-                playerNameInput.focus();
-                return;
-            }
-            
-            const newPlayer = { name, p: 0, w: 0, l: 0, pd: 0 };
+            const newPlayer = { name, year, house, p: 0, w: 0, l: 0, pd: 0 };
             const updatedPlayers = [...currentPlayers, newPlayer];
             
             const playersRef = firebase.database().ref(`tournament/players/${gender}`);
             playersRef.set(updatedPlayers);
 
             playerNameInput.value = '';
+            playerYearInput.value = '';
             playerNameInput.focus();
         }
     };
@@ -77,10 +76,8 @@ document.addEventListener('DOMContentLoaded', () => {
     const removePlayer = (gender, index) => {
         if (players[gender] && players[gender][index]) {
             const updatedPlayers = players[gender].filter((_, i) => i !== index);
-            
             const playersRef = firebase.database().ref(`tournament/players/${gender}`);
             const scheduleRef = firebase.database().ref(`tournament/schedules/${gender}`);
-            
             playersRef.set(updatedPlayers);
             scheduleRef.remove();
         }
@@ -102,9 +99,7 @@ document.addEventListener('DOMContentLoaded', () => {
         let playersForSchedule = [...players[gender].map(p => p.name)];
         let newSchedule = [];
         
-        if (playersForSchedule.length % 2 !== 0) {
-            playersForSchedule.push('BYE');
-        }
+        if (playersForSchedule.length % 2 !== 0) playersForSchedule.push('BYE');
         
         const numPlayers = playersForSchedule.length;
         const numRounds = numPlayers - 1;
@@ -124,30 +119,34 @@ document.addEventListener('DOMContentLoaded', () => {
         return newSchedule;
     };
     
-    // --- Rendering (Controls UI visibility) ---
+    // --- Rendering and Calculations ---
     function renderAll() {
-        // ** NEW LOGIC IS HERE **
-        // Check if any schedules exist
         const hasSchedules = (schedules.male && schedules.male.length > 0) || (schedules.female && schedules.female.length > 0);
 
-        // Hide or show the player setup section based on whether schedules exist
         if (hasSchedules) {
             playerSetupSection.classList.add('hidden');
+            tournamentSetupSection.classList.add('hidden');
+            resultsHr.classList.remove('hidden');
         } else {
             playerSetupSection.classList.remove('hidden');
+            tournamentSetupSection.classList.remove('hidden');
+            resultsHr.classList.add('hidden');
         }
 
         renderPlayers();
         ['male', 'female'].forEach(gender => {
             if (schedules[gender] && schedules[gender].length > 0) {
                 ui[gender].tournamentArea.classList.remove('hidden');
+                ui[gender].scheduleArea.classList.remove('hidden');
                 renderSchedule(gender);
                 updateStandings(gender);
             } else {
                 ui[gender].tournamentArea.classList.add('hidden');
+                ui[gender].scheduleArea.classList.add('hidden');
             }
         });
         updateGenerateButtonState();
+        calculateHousePoints();
     }
 
     const renderPlayers = () => {
@@ -157,7 +156,7 @@ document.addEventListener('DOMContentLoaded', () => {
             if (players[gender]) {
                 players[gender].forEach((player, index) => {
                     const li = document.createElement('li');
-                    li.textContent = player.name;
+                    li.textContent = `${player.name} (${player.year}, ${player.house})`;
                     const deleteBtn = document.createElement('button');
                     deleteBtn.textContent = 'x';
                     deleteBtn.classList.add('delete-btn');
@@ -189,14 +188,7 @@ document.addEventListener('DOMContentLoaded', () => {
                 matchDiv.classList.add('match');
                 const score1 = match.score1 !== null ? match.score1 : '';
                 const score2 = match.score2 !== null ? match.score2 : '';
-
-                matchDiv.innerHTML = `
-                    <span class="player-name p1">${match.p1}</span>
-                    <input type="number" class="score-input" value="${score1}" data-gender="${gender}" data-round="${index}" data-match="${matchIndex}" data-player="1" placeholder="-">
-                    <span class="vs">:</span>
-                    <input type="number" class="score-input" value="${score2}" data-gender="${gender}" data-round="${index}" data-match="${matchIndex}" data-player="2" placeholder="-">
-                    <span class="player-name p2">${match.p2}</span>
-                `;
+                matchDiv.innerHTML = `<span class="player-name p1">${match.p1}</span> <input type="number" class="score-input" value="${score1}" data-gender="${gender}" data-round="${index}" data-match="${matchIndex}" data-player="1" placeholder="-"> <span class="vs">:</span> <input type="number" class="score-input" value="${score2}" data-gender="${gender}" data-round="${index}" data-match="${matchIndex}" data-player="2" placeholder="-"> <span class="player-name p2">${match.p2}</span>`;
                 roundDiv.appendChild(matchDiv);
             });
             outputDiv.appendChild(roundDiv);
@@ -233,29 +225,56 @@ document.addEventListener('DOMContentLoaded', () => {
         tableBody.innerHTML = '';
         playerPool.forEach((player, index) => {
             const row = tableBody.insertRow();
-            row.innerHTML = `
-                <td>${index + 1}</td>
-                <td>${player.name}</td>
-                <td>${player.p}</td>
-                <td>${player.w}</td>
-                <td>${player.l}</td>
-                <td>${player.pd > 0 ? '+' : ''}${player.pd}</td>
-            `;
+            row.innerHTML = `<td>${index + 1}</td> <td>${player.name}</td> <td>${player.year}</td> <td>${player.house}</td> <td>${player.p}</td> <td>${player.w}</td> <td>${player.l}</td> <td>${player.pd > 0 ? '+' : ''}${player.pd}</td>`;
         });
+    };
+
+    const calculateHousePoints = () => {
+        const housePoints = { Mason: 0, Sheppard: 0, Sumner: 0, Taylor: 0 };
+        const pointsMapping = [5, 3, 1]; // 1st, 2nd, 3rd
+
+        ['male', 'female'].forEach(gender => {
+            if (players[gender]) {
+                const playerPool = [...players[gender]];
+                // Everyone gets 1 point for participation
+                playerPool.forEach(p => {
+                    if (housePoints[p.house] !== undefined) {
+                        housePoints[p.house] += 1;
+                    }
+                });
+
+                // Sort players to find winners
+                playerPool.sort((a, b) => (b.w - a.w) || (b.pd - a.pd));
+
+                // Award points for top 3
+                for (let i = 0; i < 3 && i < playerPool.length; i++) {
+                    const player = playerPool[i];
+                    if (housePoints[player.house] !== undefined) {
+                        housePoints[player.house] += pointsMapping[i];
+                    }
+                }
+            }
+        });
+
+        // Update the UI
+        for (const house in housePoints) {
+            const scoreElement = document.querySelector(`#house-${house.toLowerCase()} .house-score`);
+            if (scoreElement) {
+                scoreElement.textContent = housePoints[house];
+            }
+        }
     };
 
     // --- Event Listeners ---
     addPlayerBtn.addEventListener('click', addPlayer);
-    playerNameInput.addEventListener('keypress', (e) => {
-        if (e.key === 'Enter') addPlayer();
-    });
+    playerNameInput.addEventListener('keypress', (e) => { if (e.key === 'Enter') addPlayer(); });
+    playerYearInput.addEventListener('keypress', (e) => { if (e.key === 'Enter') addPlayer(); });
     generateScheduleBtn.addEventListener('click', generateAllSchedules);
 
     document.body.addEventListener('change', (e) => {
         if (e.target.classList.contains('score-input')) {
             const { gender, round, match, player } = e.target.dataset;
             const score = e.target.value === '' ? null : parseInt(e.target.value, 10);
-            
             if (typeof firebase !== 'undefined') {
                 const scoreRef = firebase.database().ref(`tournament/schedules/${gender}/${round}/${match}/score${player}`);
                 scoreRef.set(score);
