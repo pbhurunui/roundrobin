@@ -1,7 +1,11 @@
+/* --- Google Font Import --- */
+@import url('https://fonts.googleapis.com/css2?family=Poppins:wght@400;500;600;700&display=swap');
+
+/* --- Main Body & Theme --- */
 body {
-    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
-    background-color: #f4f7f9;
-    color: #333;
+    font-family: 'Poppins', -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+    background-color: #1a1a2e; /* Dark navy background */
+    color: #e0e0e0; /* Light text for contrast */
     line-height: 1.6;
     margin: 0;
     padding: 20px;
@@ -10,50 +14,71 @@ body {
 .container {
     max-width: 800px;
     margin: 0 auto;
-    background-color: #fff;
+    background-color: #16213e; /* Slightly lighter navy for the card */
     padding: 25px 40px;
-    border-radius: 10px;
-    box-shadow: 0 4px 15px rgba(0, 0, 0, 0.08);
+    border-radius: 16px;
+    border: 1px solid #2a3a6a;
+    box-shadow: 0 8px 30px rgba(0, 0, 0, 0.4);
 }
 
+/* --- Header & Typography --- */
 header {
     text-align: center;
-    border-bottom: 1px solid #e0e0e0;
+    border-bottom: 1px solid #2a3a6a;
     padding-bottom: 15px;
     margin-bottom: 25px;
 }
 
 header h1 {
     margin: 0;
-    color: #0056b3;
+    font-weight: 700;
+    font-size: 2.5em;
+    background: linear-gradient(90deg, #4f98ff, #6249ff);
+    -webkit-background-clip: text;
+    -webkit-text-fill-color: transparent;
 }
 
-h2, h3 {
-    color: #333;
+header p {
+    color: #a0a0c0;
+}
+
+h2 {
+    color: #ffffff;
+    font-size: 1.5em;
+    margin-top: 30px;
 }
 
 h3 {
-    border-bottom: 2px solid #007bff;
+    border-bottom: 2px solid #6249ff;
     padding-bottom: 5px;
+    font-size: 1.2em;
+    margin-top: 25px;
+    color: #f0f0f0;
 }
 
-.setup-section {
-    margin-bottom: 20px;
-}
-
+/* --- Forms & Buttons --- */
 .player-input {
     display: flex;
     flex-wrap: wrap;
-    gap: 10px;
+    gap: 15px;
     align-items: center;
 }
 
 input[type="text"] {
     flex-grow: 1;
-    padding: 10px;
-    border: 1px solid #ccc;
-    border-radius: 5px;
+    padding: 12px 15px;
+    border: 1px solid #2a3a6a;
+    background-color: #1a1a2e;
+    color: #e0e0e0;
+    border-radius: 8px;
     font-size: 16px;
+    transition: all 0.3s;
+}
+
+input[type="text"]:focus {
+    border-color: #6249ff;
+    box-shadow: 0 0 0 4px rgba(98, 73, 255, 0.25);
+    outline: none;
 }
 
 .gender-selector {
@@ -61,31 +86,36 @@ input[type="text"] {
     align-items: center;
     gap: 10px;
     padding: 0 10px;
+    color: #c0c0e0;
 }
 .gender-selector label {
     cursor: pointer;
 }
 
 button {
-    padding: 10px 20px;
+    padding: 12px 24px;
     border: none;
-    background-color: #007bff;
+    background: linear-gradient(90deg, #4f98ff, #6249ff);
     color: white;
-    border-radius: 5px;
+    border-radius: 8px;
     font-size: 16px;
+    font-weight: 600;
     cursor: pointer;
-    transition: background-color 0.2s;
+    transition: transform 0.2s, box-shadow 0.2s;
 }
 
 button:hover:not(:disabled) {
-    background-color: #0056b3;
+    transform: translateY(-2px);
+    box-shadow: 0 4px 15px rgba(98, 73, 255, 0.3);
 }
 
 button:disabled {
-    background-color: #c0c0c0;
+    background: #2a3a6a;
+    color: #6a7a9a;
     cursor: not-allowed;
 }
 
+/* --- Player Lists & Tables --- */
 .player-lists-container {
     display: grid;
     grid-template-columns: 1fr 1fr;
@@ -93,21 +123,16 @@ button:disabled {
     margin-top: 20px;
 }
 
-#male-player-list, #female-player-list {
-    list-style: none;
-    padding: 0;
-    margin-top: 15px;
-    min-height: 50px;
-}
-
 #male-player-list li, #female-player-list li {
-    background-color: #f0f0f0;
-    padding: 8px 12px;
-    border-radius: 5px;
-    margin-bottom: 5px;
+    background-color: #0f172a;
+    padding: 10px 15px;
+    border-radius: 8px;
+    margin-bottom: 8px;
     display: flex;
     justify-content: space-between;
     align-items: center;
+    font-weight: 500;
+    border: 1px solid #2a3a6a;
 }
 
 .delete-btn {
@@ -121,14 +146,16 @@ button:disabled {
     font-weight: bold;
     line-height: 24px;
     text-align: center;
+    transition: background-color 0.2s, transform 0.2s;
+}
+
+.delete-btn:hover {
+    background-color: #c0392b;
+    transform: scale(1.1);
 }
 
 .hidden {
     display: none;
-}
-
-.round {
-    margin-bottom: 25px;
 }
 
 .match {
@@ -137,22 +164,34 @@ button:disabled {
     align-items: center;
     gap: 10px;
     margin-bottom: 10px;
-    background-color: #f9f9f9;
+    background-color: #0f172a;
     padding: 10px;
-    border-radius: 5px;
+    border: 1px solid #2a3a6a;
+    border-radius: 8px;
 }
 
-.player-name { text-align: right; font-weight: bold; }
+.player-name { font-weight: bold; }
+.player-name.p1 { text-align: right; }
 .player-name.p2 { text-align: left; }
 .vs { text-align: center; font-weight: bold; color: #888; }
-.score-input { width: 100%; text-align: center; border: 1px solid #ccc; border-radius: 4px; padding: 5px; }
+.score-input { background-color: #1a1a2e; color: #e0e0e0; width: 100%; text-align: center; border: 1px solid #2a3a6a; border-radius: 4px; padding: 5px; }
 
 table { width: 100%; border-collapse: collapse; margin-top: 20px; }
-th, td { border: 1px solid #ddd; padding: 12px; text-align: left; }
-th { background-color: #007bff; color: white; }
-tbody tr:nth-child(even) { background-color: #f2f2f2; }
+th, td { border: 1px solid #2a3a6a; padding: 12px; text-align: left; }
+th {
+    background: linear-gradient(90deg, #4f98ff, #6249ff);
+    color: white;
+}
+tbody tr {
+    background-color: #16213e;
+    transition: background-color 0.2s;
+}
+tbody tr:nth-child(even) { background-color: #1a274a; }
+tbody tr:hover { background-color: #2a3a6a; }
+
 hr {
     border: none;
-    border-top: 1px solid #eee;
+    border-top: 1px solid #2a3a6a;
     margin: 40px 0;
 }
+
