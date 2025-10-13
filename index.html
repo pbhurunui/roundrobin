@@ -82,9 +82,12 @@
         <!-- Tournament History Section -->
         <div class="history-section">
             <h2>Past Tournaments</h2>
-            <select id="history-select">
-                <option value="">View tournament history...</option>
-            </select>
+            <div class="history-controls">
+                <select id="history-select">
+                    <option value="">View tournament history...</option>
+                </select>
+                <button id="clear-history-btn" class="hidden">Clear History</button>
+            </div>
         </div>
         <div id="archived-tournament-view" class="hidden"></div>
 
@@ -129,6 +132,18 @@
         </div>
 
     </div>
+
+    <!-- Confirmation Modal -->
+    <div id="confirmation-modal" class="modal-overlay hidden">
+        <div class="modal-content">
+            <p>Are you sure you want to permanently delete all past tournaments?</p>
+            <div class="modal-buttons">
+                <button id="confirm-delete-btn">Yes, Delete All</button>
+                <button id="cancel-delete-btn">Cancel</button>
+            </div>
+        </div>
+    </div>
+
 
     <!-- Firebase SDKs (Version 8) -->
     <script src="https://www.gstatic.com/firebasejs/8.10.1/firebase-app.js"></script>
