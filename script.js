@@ -14,11 +14,14 @@ document.addEventListener('DOMContentLoaded', () => {
     const confirmationModal = document.getElementById('confirmation-modal');
     const confirmDeleteBtn = document.getElementById('confirm-delete-btn');
     const cancelDeleteBtn = document.getElementById('cancel-delete-btn');
+    const tournamentSelect = document.getElementById('tournament-select');
+    const newTournamentNameInput = document.getElementById('new-tournament-name');
+    const createTournamentBtn = document.getElementById('create-tournament-btn');
+    const appContent = document.getElementById('app-content');
 
-    // --- App State (managed by Firebase listener) ---
-    let activePlayers = { male: [], female: [] };
-    let activeSchedules = { male: [], female: [] };
-    let archivedTournaments = {};
+    // --- App State ---
+    let allTournaments = {};
+    let currentTournamentId = null;
 
     // UI elements mapping
     const ui = {
@@ -42,151 +45,113 @@ document.addEventListener('DOMContentLoaded', () => {
     function setupRealtimeListeners() {
         if (typeof firebase === 'undefined') return;
         const db = firebase.database();
-        const activeTournamentRef = db.ref('active_tournament');
-        const archivedTournamentsRef = db.ref('archived_tournaments');
+        const tournamentsRef = db.ref('tournaments');
 
-        activeTournamentRef.on('value', (snapshot) => {
-            const appState = snapshot.val();
-            if (appState) {
-                activePlayers = appState.players || { male: [], female: [] };
-                activeSchedules = appState.schedules || { male: [], female: [] };
-            } else {
-                activePlayers = { male: [], female: [] };
-                activeSchedules = { male: [], female: [] };
-            }
-            renderAllActive();
-        });
-
-        archivedTournamentsRef.on('value', (snapshot) => {
-            archivedTournaments = snapshot.val() || {};
-            renderHistoryDropdown();
+        tournamentsRef.on('value', (snapshot) => {
+            allTournaments = snapshot.val() || {};
+            renderTournamentDropdown();
+            renderCurrentTournamentView();
         });
     }
     
-    // --- Main Logic (Functions now write directly to Firebase) ---
-    const addPlayer = () => {
-        const name = playerNameInput.value.trim();
-        const gender = document.querySelector('input[name="gender"]:checked').value;
-
+    // --- Tournament Management ---
+    const createTournament = () => {
+        const name = newTournamentNameInput.value.trim();
         if (name && typeof firebase !== 'undefined') {
-            const currentPlayers = activePlayers[gender] || [];
-            if (currentPlayers.some(p => p.name.toLowerCase() === name.toLowerCase())) return;
-            
-            const newPlayer = { name, p: 0, w: 0, l: 0, pd: 0 };
-            const updatedPlayers = [...currentPlayers, newPlayer];
-            
-            const playersRef = firebase.database().ref(`active_tournament/players/${gender}`);
-            playersRef.set(updatedPlayers);
-
-            playerNameInput.value = '';
-            playerNameInput.focus();
-        }
-    };
-    
-    const removePlayer = (gender, index) => {
-        if (activePlayers[gender] && activePlayers[gender][index]) {
-            const updatedPlayers = activePlayers[gender].filter((_, i) => i !== index);
-            const playersRef = firebase.database().ref(`active_tournament/players/${gender}`);
-            const scheduleRef = firebase.database().ref(`active_tournament/schedules/${gender}`);
-            
-            playersRef.set(updatedPlayers);
-            scheduleRef.remove();
+            const db = firebase.database();
+            const newTournamentRef = db.ref('tournaments').push();
+            newTournamentRef.set({
+                name: name,
+                players: { male: [], female: [] },
+                schedules: { male: [], female: [] }
+            }).then(() => {
+                currentTournamentId = newTournamentRef.key;
+                newTournamentNameInput.value = '';
+            });
         }
     };
 
-    const generateAllSchedules = () => {
-        let newSchedules = { male: [], female: [] };
-        ['male', 'female'].forEach(gender => {
-            if (activePlayers[gender] && activePlayers[gender].length >= 2) {
-                newSchedules[gender] = generateTournament(gender, activePlayers);
-            }
-        });
-        
-        const schedulesRef = firebase.database().ref('active_tournament/schedules');
-        schedulesRef.set(newSchedules);
-    };
-
-    const generateTournament = (gender, playersData) => {
-        let playersForSchedule = [...playersData[gender].map(p => p.name)];
-        let newSchedule = [];
-        
-        if (playersForSchedule.length % 2 !== 0) playersForSchedule.push('BYE');
-        
-        const numPlayers = playersForSchedule.length;
-        const numRounds = numPlayers - 1;
-
-        for (let round = 0; round < numRounds; round++) {
-            const currentRound = [];
-            for (let i = 0; i < numPlayers / 2; i++) {
-                const p1 = playersForSchedule[i];
-                const p2 = playersForSchedule[numPlayers - 1 - i];
-                if (p1 !== 'BYE' && p2 !== 'BYE') {
-                    currentRound.push({ p1, p2, score1: null, score2: null });
-                }
-            }
-            newSchedule.push(currentRound);
-            playersForSchedule.splice(1, 0, playersForSchedule.pop());
-        }
-        return newSchedule;
+    const switchTournament = (tournamentId) => {
+        currentTournamentId = tournamentId;
+        renderCurrentTournamentView();
     };
 
     const finishAndStartNewTournament = () => {
-        if (typeof firebase !== 'undefined') {
-            const activeTournamentRef = firebase.database().ref('active_tournament');
-            activeTournamentRef.get().then((snapshot) => {
-                if(snapshot.exists()) {
-                    const completedTournament = snapshot.val();
-                    completedTournament.completedDate = new Date().toLocaleString('en-NZ');
-                    
-                    const archivedTournamentsRef = firebase.database().ref('archived_tournaments');
-                    archivedTournamentsRef.push(completedTournament); 
-                    
-                    activeTournamentRef.remove(); 
-                }
-            });
-        }
+        if (!currentTournamentId) return;
+        
+        const finishedTournamentData = allTournaments[currentTournamentId];
+        finishedTournamentData.completedDate = new Date().toLocaleString('en-NZ');
+        
+        const db = firebase.database();
+        const newArchivedRef = db.ref('archived_tournaments').push();
+        newArchivedRef.set(finishedTournamentData);
+        
+        db.ref(`tournaments/${currentTournamentId}`).remove();
+        currentTournamentId = null;
     };
     
     const clearHistory = () => {
         if (typeof firebase !== 'undefined') {
-            const archivedTournamentsRef = firebase.database().ref('archived_tournaments');
-            archivedTournamentsRef.remove();
+            firebase.database().ref('archived_tournaments').remove();
         }
     };
 
-    // --- Rendering and Calculations ---
-    function renderAllActive() {
-        const hasSchedules = (activeSchedules.male && activeSchedules.male.length > 0) || (activeSchedules.female && activeSchedules.female.length > 0);
+    // --- Rendering ---
+    const renderTournamentDropdown = () => {
+        historySelect.innerHTML = '<option value="">View tournament history...</option>';
+        tournamentSelect.innerHTML = '<option value="">Select a Tournament...</option>';
+
+        for (const id in allTournaments) {
+            const option = document.createElement('option');
+            option.value = id;
+            option.textContent = allTournaments[id].name;
+            if (id === currentTournamentId) {
+                option.selected = true;
+            }
+            tournamentSelect.appendChild(option);
+        }
+    };
+
+    function renderCurrentTournamentView() {
+        if (!currentTournamentId || !allTournaments[currentTournamentId]) {
+            appContent.classList.add('hidden');
+            return;
+        }
+        appContent.classList.remove('hidden');
+
+        const tournamentData = allTournaments[currentTournamentId];
+        const players = tournamentData.players || { male: [], female: [] };
+        const schedules = tournamentData.schedules || { male: [], female: [] };
+        
+        const hasSchedules = (schedules.male && schedules.male.length > 0) || (schedules.female && schedules.female.length > 0);
 
         if (hasSchedules) {
             playerSetupSection.classList.add('hidden');
             generateScheduleBtn.classList.add('hidden');
             editPlayersBtn.classList.remove('hidden');
             finishTournamentBtn.classList.remove('hidden');
-            editPlayersBtn.textContent = 'Edit Players';
-            resultsHr.classList.remove('hidden');
         } else {
             playerSetupSection.classList.remove('hidden');
             generateScheduleBtn.classList.remove('hidden');
             editPlayersBtn.classList.add('hidden');
             finishTournamentBtn.classList.add('hidden');
-            resultsHr.classList.add('hidden');
         }
-
-        renderPlayers(activePlayers);
+        editPlayersBtn.textContent = 'Edit Players';
+        
+        renderPlayers(players);
+        updateGenerateButtonState(players);
 
         ['male', 'female'].forEach(gender => {
-            if (activeSchedules[gender] && activeSchedules[gender].length > 0) {
+            if (schedules[gender] && schedules[gender].length > 0) {
                 ui[gender].tournamentArea.classList.remove('hidden');
                 ui[gender].scheduleArea.classList.remove('hidden');
-                renderSchedule(gender, activeSchedules, false);
-                updateStandings(gender, activePlayers, activeSchedules);
+                renderSchedule(gender, schedules, false);
+                updateStandings(gender, players, schedules);
             } else {
                 ui[gender].tournamentArea.classList.add('hidden');
                 ui[gender].scheduleArea.classList.add('hidden');
             }
         });
-        updateGenerateButtonState();
     }
 
     const renderPlayers = (playersData) => {
@@ -208,9 +173,9 @@ document.addEventListener('DOMContentLoaded', () => {
         });
     };
 
-    const updateGenerateButtonState = () => {
-        const hasMalePlayers = activePlayers.male && activePlayers.male.length >= 2;
-        const hasFemalePlayers = activePlayers.female && activePlayers.female.length >= 2;
+    const updateGenerateButtonState = (players) => {
+        const hasMalePlayers = players.male && players.male.length >= 2;
+        const hasFemalePlayers = players.female && players.female.length >= 2;
         generateScheduleBtn.disabled = !hasMalePlayers && !hasFemalePlayers;
     };
 
@@ -281,92 +246,89 @@ document.addEventListener('DOMContentLoaded', () => {
             row.innerHTML = `<td>${index + 1}</td> <td>${player.name}</td> <td>${player.p}</td> <td>${player.w}</td> <td>${player.l}</td> <td>${player.pd > 0 ? '+' : ''}${player.pd}</td>`;
         });
     };
-    
-    const renderHistoryDropdown = () => {
-        const hasHistory = Object.keys(archivedTournaments).length > 0;
-        clearHistoryBtn.classList.toggle('hidden', !hasHistory);
 
-        historySelect.innerHTML = '<option value="">View tournament history...</option>';
-        for (const key in archivedTournaments) {
-            const option = document.createElement('option');
-            option.value = key;
-            option.textContent = `Tournament from ${archivedTournaments[key].completedDate}`;
-            historySelect.appendChild(option);
+    const addPlayer = () => {
+        if (!currentTournamentId) return;
+        const name = playerNameInput.value.trim();
+        const gender = document.querySelector('input[name="gender"]:checked').value;
+        if (name && typeof firebase !== 'undefined') {
+            const currentPlayers = allTournaments[currentTournamentId].players[gender] || [];
+            if (currentPlayers.some(p => p.name.toLowerCase() === name.toLowerCase())) return;
+            
+            const newPlayer = { name, p: 0, w: 0, l: 0, pd: 0 };
+            const updatedPlayers = [...currentPlayers, newPlayer];
+            
+            const playersRef = firebase.database().ref(`tournaments/${currentTournamentId}/players/${gender}`);
+            playersRef.set(updatedPlayers);
+
+            playerNameInput.value = '';
+            playerNameInput.focus();
         }
     };
+    
+    const removePlayer = (gender, index) => {
+        if (!currentTournamentId) return;
+        const currentPlayers = allTournaments[currentTournamentId].players[gender] || [];
+        const updatedPlayers = currentPlayers.filter((_, i) => i !== index);
+        
+        const db = firebase.database();
+        db.ref(`tournaments/${currentTournamentId}/players/${gender}`).set(updatedPlayers);
+        db.ref(`tournaments/${currentTournamentId}/schedules/${gender}`).remove();
+    };
 
-    const viewArchivedTournament = (key) => {
-        if (!key) {
-            archivedTournamentView.classList.add('hidden');
-            activeTournamentArea.classList.remove('hidden');
-            return;
-        }
-
-        activeTournamentArea.classList.add('hidden');
-        archivedTournamentView.classList.remove('hidden');
-
-        const data = archivedTournaments[key];
-        let viewHTML = '';
+    const generateAllSchedules = () => {
+        if (!currentTournamentId) return;
+        const players = allTournaments[currentTournamentId].players;
+        let newSchedules = { male: [], female: [] };
 
         ['male', 'female'].forEach(gender => {
-            if (data.players[gender] && data.players[gender].length > 0) {
-                viewHTML += `
-                    <div id="archived-view-${gender}">
-                        <h2>🏆 Archived ${gender.charAt(0).toUpperCase() + gender.slice(1)}'s Standings</h2>
-                        <table id="archived-standings-table">
-                            <thead><tr><th>Rank</th><th>Player</th><th>P</th><th>W</th><th>L</th><th>PD</th></tr></thead>
-                            <tbody></tbody>
-                        </table>
-                        <h2>📅 Archived ${gender.charAt(0).toUpperCase() + gender.slice(1)}'s Schedule</h2>
-                        <div id="archived-schedule-output"></div>
-                    </div>
-                `;
+            if (players[gender] && players[gender].length >= 2) {
+                newSchedules[gender] = generateTournament(gender, players);
             }
         });
         
-        archivedTournamentView.innerHTML = viewHTML;
-
-        ['male', 'female'].forEach(gender => {
-            if (data.players[gender] && data.players[gender].length > 0) {
-                updateStandings(gender, data.players, data.schedules, true);
-                renderSchedule(gender, data.schedules, true);
-            }
-        });
+        firebase.database().ref(`tournaments/${currentTournamentId}/schedules`).set(newSchedules);
     };
 
+    const generateTournament = (gender, playersData) => {
+        let playersForSchedule = [...playersData[gender].map(p => p.name)];
+        let newSchedule = [];
+        
+        if (playersForSchedule.length % 2 !== 0) playersForSchedule.push('BYE');
+        
+        const numPlayers = playersForSchedule.length;
+        const numRounds = numPlayers - 1;
 
+        for (let round = 0; round < numRounds; round++) {
+            const currentRound = [];
+            for (let i = 0; i < numPlayers / 2; i++) {
+                const p1 = playersForSchedule[i];
+                const p2 = playersForSchedule[numPlayers - 1 - i];
+                if (p1 !== 'BYE' && p2 !== 'BYE') {
+                    currentRound.push({ p1, p2, score1: null, score2: null });
+                }
+            }
+            newSchedule.push(currentRound);
+            playersForSchedule.splice(1, 0, playersForSchedule.pop());
+        }
+        return newSchedule;
+    };
+    
     // --- Event Listeners ---
     addPlayerBtn.addEventListener('click', addPlayer);
     playerNameInput.addEventListener('keypress', (e) => { if (e.key === 'Enter') addPlayer(); });
     generateScheduleBtn.addEventListener('click', generateAllSchedules);
-    finishTournamentBtn.addEventListener('click', finishAndStartNewTournament);
+    createTournamentBtn.addEventListener('click', createTournament);
+    tournamentSelect.addEventListener('change', (e) => switchTournament(e.target.value));
     
-    clearHistoryBtn.addEventListener('click', () => {
-        confirmationModal.classList.remove('hidden');
-    });
-    cancelDeleteBtn.addEventListener('click', () => {
-        confirmationModal.classList.add('hidden');
-    });
-    confirmDeleteBtn.addEventListener('click', () => {
-        clearHistory();
-        confirmationModal.classList.add('hidden');
-    });
-
-    editPlayersBtn.addEventListener('click', () => {
-        playerSetupSection.classList.toggle('hidden');
-        editPlayersBtn.textContent = playerSetupSection.classList.contains('hidden') ? 'Edit Players' : 'Done Editing';
-    });
-
-    historySelect.addEventListener('change', (e) => viewArchivedTournament(e.target.value));
-
     document.body.addEventListener('change', (e) => {
         if (e.target.classList.contains('score-input')) {
+            if (!currentTournamentId) return;
             const { gender, round, match, player } = e.target.dataset;
             const score = e.target.value === '' ? null : parseInt(e.target.value, 10);
-            if (typeof firebase !== 'undefined') {
-                const scoreRef = firebase.database().ref(`active_tournament/schedules/${gender}/${round}/${match}/score${player}`);
-                scoreRef.set(score);
-            }
+            
+            const scoreRef = firebase.database().ref(`tournaments/${currentTournamentId}/schedules/${gender}/${round}/${match}/score${player}`);
+            scoreRef.set(score);
         }
     });
 
