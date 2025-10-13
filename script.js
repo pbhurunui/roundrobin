@@ -140,9 +140,9 @@ document.addEventListener('DOMContentLoaded', () => {
                     completedTournament.completedDate = new Date().toLocaleString('en-NZ');
                     
                     const archivedTournamentsRef = firebase.database().ref('archived_tournaments');
-                    archivedTournamentsRef.push(completedTournament); // Push to create a unique ID
+                    archivedTournamentsRef.push(completedTournament); 
                     
-                    activeTournamentRef.remove(); // Clear the active tournament
+                    activeTournamentRef.remove(); 
                 }
             });
         }
@@ -311,7 +311,7 @@ document.addEventListener('DOMContentLoaded', () => {
                     playerPool.sort((a, b) => (b.w - a.w) || (b.pd - a.pd));
                     for (let i = 0; i < 3 && i < playerPool.length; i++) {
                         const player = playerPool[i];
-                        if (housePoints[p.house] !== undefined) housePoints[p.house] += pointsMapping[i];
+                        if (housePoints[player.house] !== undefined) housePoints[player.house] += pointsMapping[i];
                     }
                 }
             });
