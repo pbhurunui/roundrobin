@@ -6,6 +6,7 @@ document.addEventListener('DOMContentLoaded', () => {
     const addPlayerBtn = document.getElementById('add-player-btn');
     const generateScheduleBtn = document.getElementById('generate-schedule-btn');
     const playerSetupSection = document.getElementById('player-setup-section');
+    const tournamentSetupSection = document.getElementById('tournament-setup-section');
     const resultsHr = document.querySelector('.results-hr');
     const editPlayersBtn = document.getElementById('edit-players-btn');
     const finishTournamentBtn = document.getElementById('finish-tournament-btn');
@@ -90,6 +91,8 @@ document.addEventListener('DOMContentLoaded', () => {
             const updatedPlayers = activePlayers[gender].filter((_, i) => i !== index);
             const playersRef = firebase.database().ref(`active_tournament/players/${gender}`);
             const scheduleRef = firebase.database().ref(`active_tournament/schedules/${gender}`);
+            
+            // This is the crucial fix: when a player is removed, the schedule is also removed.
             playersRef.set(updatedPlayers);
             scheduleRef.remove();
         }
