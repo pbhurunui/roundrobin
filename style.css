@@ -58,17 +58,60 @@ h3 {
     display: inline-block;
 }
 
+/* --- House Points Section --- */
+.house-points-section h2 {
+    text-align: center;
+}
+.house-points-grid {
+    display: grid;
+    grid-template-columns: repeat(4, 1fr);
+    gap: 15px;
+    margin-top: 15px;
+}
+.house-card {
+    padding: 15px;
+    border-radius: 6px;
+    text-align: center;
+    color: #fff;
+    font-weight: 700;
+}
+.house-name {
+    display: block;
+    font-size: 1rem;
+    text-transform: uppercase;
+}
+.house-score {
+    display: block;
+    font-size: 2rem;
+    font-family: 'Playfair Display', serif;
+}
+/* House Colors */
+#house-mason { background-color: #D4AF37; color: #042f1c; } /* Yellow/Gold */
+#house-sheppard { background-color: #006400; } /* Green */
+#house-sumner { background-color: #B22222; } /* Red */
+#house-taylor { background-color: #00008B; } /* Blue */
+
+
 /* --- Input & Button Styles --- */
 .player-input {
-    display: flex;
-    flex-wrap: wrap;
+    display: grid;
+    grid-template-columns: 2fr 1fr 1fr;
     gap: 10px;
     align-items: center;
     margin-bottom: 20px;
 }
+.player-input .gender-selector {
+    grid-column: 1 / -1; /* Span across all columns */
+    justify-self: center;
+    margin-top: 10px;
+}
+.player-input button {
+    grid-column: 1 / -1; /* Span across all columns */
+}
 
-input[type="text"], .score-input {
-    flex-grow: 1;
+
+input[type="text"], select, .score-input {
+    width: 100%;
     padding: 12px;
     background-color: #042f1c;
     border: 1px solid #4A2A6C;
@@ -76,9 +119,12 @@ input[type="text"], .score-input {
     font-size: 16px;
     color: #EAE8D4;
     transition: all 0.2s ease-in-out;
+    box-sizing: border-box; /* Important for consistent sizing */
 }
+select { -webkit-appearance: none; -moz-appearance: none; appearance: none; background-image: url("data:image/svg+xml;charset=UTF-8,%3csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23EAE8D4' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3e%3cpolyline points='6 9 12 15 18 9'%3e%3c/polyline%3e%3c/svg%3e"); background-repeat: no-repeat; background-position: right 1rem center; background-size: 1em; }
 
-input[type="text"]:focus, .score-input:focus {
+
+input[type="text"]:focus, select:focus, .score-input:focus {
     outline: none;
     border-color: #D4AF37; /* Gold focus */
     box-shadow: 0 0 0 2px rgba(212, 175, 55, 0.3);
@@ -110,7 +156,6 @@ button:disabled {
     cursor: not-allowed;
 }
 
-.gender-selector { display: flex; align-items: center; gap: 15px; padding: 0 10px; }
 .gender-selector label { cursor: pointer; color: #C0C0C0; }
 
 /* --- Player Lists --- */
