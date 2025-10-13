@@ -6,14 +6,18 @@ document.addEventListener('DOMContentLoaded', () => {
     const addPlayerBtn = document.getElementById('add-player-btn');
     const generateScheduleBtn = document.getElementById('generate-schedule-btn');
     const playerSetupSection = document.getElementById('player-setup-section');
-    const tournamentSetupSection = document.getElementById('tournament-setup-section');
     const resultsHr = document.querySelector('.results-hr');
     const editPlayersBtn = document.getElementById('edit-players-btn');
-    const resetTournamentBtn = document.getElementById('reset-tournament-btn');
+    const finishTournamentBtn = document.getElementById('finish-tournament-btn');
+    const historySelect = document.getElementById('history-select');
+    const archivedTournamentView = document.getElementById('archived-tournament-view');
+    const activeTournamentArea = document.getElementById('active-tournament-area');
+
 
     // --- App State (managed by Firebase listener) ---
-    let players = { male: [], female: [] };
-    let schedules = { male: [], female: [] };
+    let activePlayers = { male: [], female: [] };
+    let activeSchedules = { male: [], female: [] };
+    let archivedTournaments = {};
 
     // UI elements mapping
     const ui = {
@@ -34,21 +38,27 @@ document.addEventListener('DOMContentLoaded', () => {
     };
 
     // --- Firebase: The Single Source of Truth ---
-    function setupRealtimeListener() {
+    function setupRealtimeListeners() {
         if (typeof firebase === 'undefined') return;
         const db = firebase.database();
-        const tournamentRef = db.ref('tournament');
+        const activeTournamentRef = db.ref('active_tournament');
+        const archivedTournamentsRef = db.ref('archived_tournaments');
 
-        tournamentRef.on('value', (snapshot) => {
+        activeTournamentRef.on('value', (snapshot) => {
             const appState = snapshot.val();
             if (appState) {
-                players = appState.players || { male: [], female: [] };
-                schedules = appState.schedules || { male: [], female: [] };
+                activePlayers = appState.players || { male: [], female: [] };
+                activeSchedules = appState.schedules || { male: [], female: [] };
             } else {
-                players = { male: [], female: [] };
-                schedules = { male: [], female: [] };
+                activePlayers = { male: [], female: [] };
+                activeSchedules = { male: [], female: [] };
             }
-            renderAll();
+            renderAllActive();
+        });
+
+        archivedTournamentsRef.on('value', (snapshot) => {
+            archivedTournaments = snapshot.val() || {};
+            renderHistoryDropdown();
         });
     }
     
@@ -60,13 +70,13 @@ document.addEventListener('DOMContentLoaded', () => {
         const gender = document.querySelector('input[name="gender"]:checked').value;
 
         if (name && year && typeof firebase !== 'undefined') {
-            const currentPlayers = players[gender] || [];
+            const currentPlayers = activePlayers[gender] || [];
             if (currentPlayers.some(p => p.name.toLowerCase() === name.toLowerCase())) return;
             
             const newPlayer = { name, year, house, p: 0, w: 0, l: 0, pd: 0 };
             const updatedPlayers = [...currentPlayers, newPlayer];
             
-            const playersRef = firebase.database().ref(`tournament/players/${gender}`);
+            const playersRef = firebase.database().ref(`active_tournament/players/${gender}`);
             playersRef.set(updatedPlayers);
 
             playerNameInput.value = '';
@@ -76,10 +86,10 @@ document.addEventListener('DOMContentLoaded', () => {
     };
     
     const removePlayer = (gender, index) => {
-        if (players[gender] && players[gender][index]) {
-            const updatedPlayers = players[gender].filter((_, i) => i !== index);
-            const playersRef = firebase.database().ref(`tournament/players/${gender}`);
-            const scheduleRef = firebase.database().ref(`tournament/schedules/${gender}`);
+        if (activePlayers[gender] && activePlayers[gender][index]) {
+            const updatedPlayers = activePlayers[gender].filter((_, i) => i !== index);
+            const playersRef = firebase.database().ref(`active_tournament/players/${gender}`);
+            const scheduleRef = firebase.database().ref(`active_tournament/schedules/${gender}`);
             playersRef.set(updatedPlayers);
             scheduleRef.remove();
         }
@@ -88,17 +98,17 @@ document.addEventListener('DOMContentLoaded', () => {
     const generateAllSchedules = () => {
         let newSchedules = { male: [], female: [] };
         ['male', 'female'].forEach(gender => {
-            if (players[gender] && players[gender].length >= 2) {
-                newSchedules[gender] = generateTournament(gender);
+            if (activePlayers[gender] && activePlayers[gender].length >= 2) {
+                newSchedules[gender] = generateTournament(gender, activePlayers);
             }
         });
         
-        const schedulesRef = firebase.database().ref('tournament/schedules');
+        const schedulesRef = firebase.database().ref('active_tournament/schedules');
         schedulesRef.set(newSchedules);
     };
 
-    const generateTournament = (gender) => {
-        let playersForSchedule = [...players[gender].map(p => p.name)];
+    const generateTournament = (gender, playersData) => {
+        let playersForSchedule = [...playersData[gender].map(p => p.name)];
         let newSchedule = [];
         
         if (playersForSchedule.length % 2 !== 0) playersForSchedule.push('BYE');
@@ -121,54 +131,64 @@ document.addEventListener('DOMContentLoaded', () => {
         return newSchedule;
     };
 
-    const resetTournament = () => {
+    const finishAndStartNewTournament = () => {
         if (typeof firebase !== 'undefined') {
-            const tournamentRef = firebase.database().ref('tournament');
-            tournamentRef.remove();
+            const activeTournamentRef = firebase.database().ref('active_tournament');
+            activeTournamentRef.get().then((snapshot) => {
+                if(snapshot.exists()) {
+                    const completedTournament = snapshot.val();
+                    completedTournament.completedDate = new Date().toLocaleString('en-NZ');
+                    
+                    const archivedTournamentsRef = firebase.database().ref('archived_tournaments');
+                    archivedTournamentsRef.push(completedTournament); // Push to create a unique ID
+                    
+                    activeTournamentRef.remove(); // Clear the active tournament
+                }
+            });
         }
     };
     
     // --- Rendering and Calculations ---
-    function renderAll() {
-        const hasSchedules = (schedules.male && schedules.male.length > 0) || (schedules.female && schedules.female.length > 0);
+    function renderAllActive() {
+        const hasSchedules = (activeSchedules.male && activeSchedules.male.length > 0) || (activeSchedules.female && activeSchedules.female.length > 0);
 
         if (hasSchedules) {
             playerSetupSection.classList.add('hidden');
             generateScheduleBtn.classList.add('hidden');
             editPlayersBtn.classList.remove('hidden');
-            resetTournamentBtn.classList.remove('hidden');
+            finishTournamentBtn.classList.remove('hidden');
             editPlayersBtn.textContent = 'Edit Players';
             resultsHr.classList.remove('hidden');
         } else {
             playerSetupSection.classList.remove('hidden');
             generateScheduleBtn.classList.remove('hidden');
             editPlayersBtn.classList.add('hidden');
-            resetTournamentBtn.classList.add('hidden');
+            finishTournamentBtn.classList.add('hidden');
             resultsHr.classList.add('hidden');
         }
 
-        renderPlayers();
+        renderPlayers(activePlayers);
         ['male', 'female'].forEach(gender => {
-            if (schedules[gender] && schedules[gender].length > 0) {
+            if (activeSchedules[gender] && activeSchedules[gender].length > 0) {
                 ui[gender].tournamentArea.classList.remove('hidden');
                 ui[gender].scheduleArea.classList.remove('hidden');
-                renderSchedule(gender);
-                updateStandings(gender);
+                renderSchedule(gender, activeSchedules, false);
+                updateStandings(gender, activePlayers, activeSchedules);
             } else {
                 ui[gender].tournamentArea.classList.add('hidden');
                 ui[gender].scheduleArea.classList.add('hidden');
             }
         });
         updateGenerateButtonState();
-        calculateHousePoints();
+        calculateHousePoints(activePlayers, activeSchedules);
     }
 
-    const renderPlayers = () => {
+    const renderPlayers = (playersData) => {
         ['male', 'female'].forEach(gender => {
             const playerList = ui[gender].list;
             playerList.innerHTML = '';
-            if (players[gender]) {
-                players[gender].forEach((player, index) => {
+            if (playersData[gender]) {
+                playersData[gender].forEach((player, index) => {
                     const li = document.createElement('li');
                     li.textContent = `${player.name} (${player.year}, ${player.house})`;
                     const deleteBtn = document.createElement('button');
@@ -183,17 +203,19 @@ document.addEventListener('DOMContentLoaded', () => {
     };
 
     const updateGenerateButtonState = () => {
-        const hasMalePlayers = players.male && players.male.length >= 2;
-        const hasFemalePlayers = players.female && players.female.length >= 2;
+        const hasMalePlayers = activePlayers.male && activePlayers.male.length >= 2;
+        const hasFemalePlayers = activePlayers.female && activePlayers.female.length >= 2;
         generateScheduleBtn.disabled = !hasMalePlayers && !hasFemalePlayers;
     };
 
-    const renderSchedule = (gender) => {
-        const outputDiv = ui[gender].scheduleOutput;
-        outputDiv.innerHTML = '';
-        if (!schedules[gender]) return;
+    const renderSchedule = (gender, schedulesData, isArchived) => {
+        const outputDiv = isArchived ? document.querySelector(`#archived-view-${gender} #archived-schedule-output`) : ui[gender].scheduleOutput;
+        if (!outputDiv) return;
 
-        schedules[gender].forEach((round, index) => {
+        outputDiv.innerHTML = '';
+        if (!schedulesData[gender]) return;
+
+        schedulesData[gender].forEach((round, index) => {
             const roundDiv = document.createElement('div');
             roundDiv.classList.add('round');
             roundDiv.innerHTML = `<h3>Round ${index + 1}</h3>`;
@@ -202,20 +224,32 @@ document.addEventListener('DOMContentLoaded', () => {
                 matchDiv.classList.add('match');
                 const score1 = match.score1 !== null ? match.score1 : '';
                 const score2 = match.score2 !== null ? match.score2 : '';
-                matchDiv.innerHTML = `<span class="player-name p1">${match.p1}</span> <input type="number" class="score-input" value="${score1}" data-gender="${gender}" data-round="${index}" data-match="${matchIndex}" data-player="1" placeholder="-"> <span class="vs">:</span> <input type="number" class="score-input" value="${score2}" data-gender="${gender}" data-round="${index}" data-match="${matchIndex}" data-player="2" placeholder="-"> <span class="player-name p2">${match.p2}</span>`;
+                
+                if (isArchived) {
+                    matchDiv.innerHTML = `<span class="player-name p1">${match.p1}</span> <span class="score-display">${score1}</span> <span class="vs">:</span> <span class="score-display">${score2}</span> <span class="player-name p2">${match.p2}</span>`;
+                } else {
+                    matchDiv.innerHTML = `<span class="player-name p1">${match.p1}</span> <input type="number" class="score-input" value="${score1}" data-gender="${gender}" data-round="${index}" data-match="${matchIndex}" data-player="1" placeholder="-"> <span class="vs">:</span> <input type="number" class="score-input" value="${score2}" data-gender="${gender}" data-round="${index}" data-match="${matchIndex}" data-player="2" placeholder="-"> <span class="player-name p2">${match.p2}</span>`;
+                }
                 roundDiv.appendChild(matchDiv);
             });
             outputDiv.appendChild(roundDiv);
         });
     };
 
-    const updateStandings = (gender) => {
-        if (!players[gender] || !schedules[gender]) return;
-        const playerPool = [...players[gender]];
+    const updateStandings = (gender, playersData, schedulesData, isArchived) => {
+        const tableBody = isArchived ? document.querySelector(`#archived-view-${gender} #archived-standings-table tbody`) : ui[gender].standingsBody;
+        if (!tableBody) return;
+
+        if (!playersData[gender] || !schedulesData[gender]) {
+            tableBody.innerHTML = '';
+            return;
+        };
+
+        const playerPool = JSON.parse(JSON.stringify(playersData[gender]));
         
         playerPool.forEach(p => { p.p = 0; p.w = 0; p.l = 0; p.pd = 0; });
 
-        schedules[gender].forEach(round => {
+        schedulesData[gender].forEach(round => {
             round.forEach(match => {
                 const { p1: p1Name, p2: p2Name, score1, score2 } = match;
                 if (score1 !== null && score2 !== null && score1 !== '' && score2 !== '') {
@@ -235,7 +269,6 @@ document.addEventListener('DOMContentLoaded', () => {
 
         playerPool.sort((a, b) => (b.w - a.w) || (b.pd - a.pd));
 
-        const tableBody = ui[gender].standingsBody;
         tableBody.innerHTML = '';
         playerPool.forEach((player, index) => {
             const row = tableBody.insertRow();
@@ -243,83 +276,132 @@ document.addEventListener('DOMContentLoaded', () => {
         });
     };
 
-    const isTournamentFinished = (gender) => {
-        if (!schedules[gender] || schedules[gender].length === 0) return false;
-        // Check if every match in every round has a valid score for both players
-        return schedules[gender].every(round => 
+    const isTournamentFinished = (gender, schedulesData) => {
+        if (!schedulesData[gender] || schedulesData[gender].length === 0) return false;
+        return schedulesData[gender].every(round => 
             round.every(match => match.score1 !== null && match.score2 !== null)
         );
     };
 
-    const calculateHousePoints = () => {
+    const calculateHousePoints = (playersData, schedulesData) => {
         const housePoints = { Mason: 0, Sheppard: 0, Sumner: 0, Taylor: 0 };
         const pointsMapping = [5, 3, 1]; // 1st, 2nd, 3rd
 
-        let maleTournamentFinished = isTournamentFinished('male');
-        let femaleTournamentFinished = isTournamentFinished('female');
-        let hasMaleTournament = players.male && players.male.length > 0;
-        let hasFemaleTournament = players.female && players.female.length > 0;
+        const maleTournamentExists = playersData.male && playersData.male.length > 0 && schedulesData.male && schedulesData.male.length > 0;
+        const femaleTournamentExists = playersData.female && playersData.female.length > 0 && schedulesData.female && schedulesData.female.length > 0;
 
-        // Determine the overall state
-        let showFinalScores = 
-            (!hasMaleTournament || maleTournamentFinished) && 
-            (!hasFemaleTournament || femaleTournamentFinished);
-        
-        let tournamentInProgress = (hasMaleTournament || hasFemaleTournament) && !showFinalScores;
+        if (!maleTournamentExists && !femaleTournamentExists) {
+            for (const house in housePoints) {
+                document.querySelector(`#house-${house.toLowerCase()} .house-score`).textContent = 0;
+            }
+            return;
+        }
 
-        if (showFinalScores) {
+        const allActiveTournamentsFinished = 
+            (!maleTournamentExists || isTournamentFinished('male', schedulesData)) &&
+            (!femaleTournamentExists || isTournamentFinished('female', schedulesData));
+
+        if (allActiveTournamentsFinished) {
             ['male', 'female'].forEach(gender => {
-                if (players[gender] && isTournamentFinished(gender)) {
-                    const playerPool = [...players[gender]];
+                if (isTournamentFinished(gender, schedulesData)) {
+                    const playerPool = [...playersData[gender]];
                     playerPool.forEach(p => {
                         if (housePoints[p.house] !== undefined) housePoints[p.house] += 1;
                     });
                     playerPool.sort((a, b) => (b.w - a.w) || (b.pd - a.pd));
                     for (let i = 0; i < 3 && i < playerPool.length; i++) {
                         const player = playerPool[i];
-                        if (housePoints[player.house] !== undefined) housePoints[player.house] += pointsMapping[i];
+                        if (housePoints[p.house] !== undefined) housePoints[p.house] += pointsMapping[i];
                     }
                 }
             });
         }
 
-        // Update the UI based on the state
         for (const house in housePoints) {
             const scoreElement = document.querySelector(`#house-${house.toLowerCase()} .house-score`);
             if (scoreElement) {
-                if (tournamentInProgress) {
-                    scoreElement.textContent = "-";
-                } else {
-                    scoreElement.textContent = housePoints[house];
-                }
+                scoreElement.textContent = allActiveTournamentsFinished ? housePoints[house] : "-";
             }
         }
     };
+    
+    const renderHistoryDropdown = () => {
+        historySelect.innerHTML = '<option value="">View tournament history...</option>';
+        for (const key in archivedTournaments) {
+            const option = document.createElement('option');
+            option.value = key;
+            option.textContent = `Tournament from ${archivedTournaments[key].completedDate}`;
+            historySelect.appendChild(option);
+        }
+    };
+
+    const viewArchivedTournament = (key) => {
+        if (!key) {
+            archivedTournamentView.classList.add('hidden');
+            activeTournamentArea.classList.remove('hidden');
+            return;
+        }
+
+        activeTournamentArea.classList.add('hidden');
+        archivedTournamentView.classList.remove('hidden');
+
+        const data = archivedTournaments[key];
+        let viewHTML = '';
+
+        ['male', 'female'].forEach(gender => {
+            if (data.players[gender] && data.players[gender].length > 0) {
+                viewHTML += `
+                    <div id="archived-view-${gender}">
+                        <h2>🏆 Archived ${gender.charAt(0).toUpperCase() + gender.slice(1)}'s Standings</h2>
+                        <table id="archived-standings-table">
+                            <thead><tr><th>Rank</th><th>Player</th><th>Year</th><th>House</th><th>P</th><th>W</th><th>L</th><th>PD</th></tr></thead>
+                            <tbody></tbody>
+                        </table>
+                        <h2>📅 Archived ${gender.charAt(0).toUpperCase() + gender.slice(1)}'s Schedule</h2>
+                        <div id="archived-schedule-output"></div>
+                    </div>
+                `;
+            }
+        });
+        
+        archivedTournamentView.innerHTML = viewHTML;
+
+        // Render the content
+        ['male', 'female'].forEach(gender => {
+            if (data.players[gender] && data.players[gender].length > 0) {
+                updateStandings(gender, data.players, data.schedules, true);
+                renderSchedule(gender, data.schedules, true);
+            }
+        });
+    };
+
 
     // --- Event Listeners ---
     addPlayerBtn.addEventListener('click', addPlayer);
     playerNameInput.addEventListener('keypress', (e) => { if (e.key === 'Enter') addPlayer(); });
     playerYearInput.addEventListener('keypress', (e) => { if (e.key === 'Enter') addPlayer(); });
     generateScheduleBtn.addEventListener('click', generateAllSchedules);
-    resetTournamentBtn.addEventListener('click', resetTournament);
+    finishTournamentBtn.addEventListener('click', finishAndStartNewTournament);
     
     editPlayersBtn.addEventListener('click', () => {
         playerSetupSection.classList.toggle('hidden');
         editPlayersBtn.textContent = playerSetupSection.classList.contains('hidden') ? 'Edit Players' : 'Done Editing';
     });
 
+    historySelect.addEventListener('change', (e) => viewArchivedTournament(e.target.value));
+
     document.body.addEventListener('change', (e) => {
         if (e.target.classList.contains('score-input')) {
             const { gender, round, match, player } = e.target.dataset;
             const score = e.target.value === '' ? null : parseInt(e.target.value, 10);
             if (typeof firebase !== 'undefined') {
-                const scoreRef = firebase.database().ref(`tournament/schedules/${gender}/${round}/${match}/score${player}`);
+                const scoreRef = firebase.database().ref(`active_tournament/schedules/${gender}/${round}/${match}/score${player}`);
                 scoreRef.set(score);
             }
         }
     });
 
     // --- Initial App Load ---
-    setupRealtimeListener();
+    setupRealtimeListeners();
 });
 
