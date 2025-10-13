@@ -9,8 +9,8 @@
 <body>
     <div class="container">
         <header>
-            <h1>🏸 ShuttleSort</h1>
-            <p>A simple Round Robin generator for Badminton</p>
+            <h1>Round Robin</h1>
+            <p>A simple Round Robin generator for Sports</p>
         </header>
 
         <div class="setup-section">
@@ -72,6 +72,41 @@
             </table>
         </div>
     </div>
+
+    <!-- Firebase SDKs -->
+    <script src="https://www.gstatic.com/firebasejs/8.10.1/firebase-app.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/8.10.1/firebase-database.js"></script>
+
+    <script type="module">
+      // ----------------- IMPORTANT -----------------
+      // Replace this object with the firebaseConfig from your own Firebase project!
+      // ---------------------------------------------
+      // Import the functions you need from the SDKs you need
+        import { initializeApp } from "firebase/app";
+        import { getAnalytics } from "firebase/analytics";
+        // TODO: Add SDKs for Firebase products that you want to use
+        // https://firebase.google.com/docs/web/setup#available-libraries
+        
+        // Your web app's Firebase configuration
+        // For Firebase JS SDK v7.20.0 and later, measurementId is optional
+        const firebaseConfig = {
+          apiKey: "AIzaSyBoryH5nVaK3v4eU-pQfcNMDWdHHFJWz38",
+          authDomain: "roundrobin-4bb5d.firebaseapp.com",
+          databaseURL: "https://roundrobin-4bb5d-default-rtdb.firebaseio.com",
+          projectId: "roundrobin-4bb5d",
+          storageBucket: "roundrobin-4bb5d.firebasestorage.app",
+          messagingSenderId: "19125563929",
+          appId: "1:19125563929:web:dc55051461d3733c4f3088",
+          measurementId: "G-6745540PDD"
+        };
+        
+        // Initialize Firebase
+        const app = initializeApp(firebaseConfig);
+        const analytics = getAnalytics(app);
+
+    <!-- Your app's script (must be loaded after Firebase) -->
     <script src="script.js"></script>
+
 </body>
 </html>
+
