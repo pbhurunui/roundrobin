@@ -6,6 +6,7 @@ document.addEventListener('DOMContentLoaded', () => {
     const addPlayerBtn = document.getElementById('add-player-btn');
     const generateScheduleBtn = document.getElementById('generate-schedule-btn');
     const playerSetupSection = document.getElementById('player-setup-section');
+    const tournamentSetupSection = document.getElementById('tournament-setup-section');
     const resultsHr = document.querySelector('.results-hr');
     const editPlayersBtn = document.getElementById('edit-players-btn');
     const resetTournamentBtn = document.getElementById('reset-tournament-btn');
@@ -132,11 +133,11 @@ document.addEventListener('DOMContentLoaded', () => {
         const hasSchedules = (schedules.male && schedules.male.length > 0) || (schedules.female && schedules.female.length > 0);
 
         if (hasSchedules) {
-            playerSetupSection.classList.add('hidden'); // Hide player setup by default
+            playerSetupSection.classList.add('hidden');
             generateScheduleBtn.classList.add('hidden');
             editPlayersBtn.classList.remove('hidden');
             resetTournamentBtn.classList.remove('hidden');
-            editPlayersBtn.textContent = 'Edit Players'; // Reset text on render
+            editPlayersBtn.textContent = 'Edit Players';
             resultsHr.classList.remove('hidden');
         } else {
             playerSetupSection.classList.remove('hidden');
@@ -242,34 +243,55 @@ document.addEventListener('DOMContentLoaded', () => {
         });
     };
 
+    const isTournamentFinished = (gender) => {
+        if (!schedules[gender] || schedules[gender].length === 0) return false;
+        // Check if every match in every round has a valid score for both players
+        return schedules[gender].every(round => 
+            round.every(match => match.score1 !== null && match.score2 !== null)
+        );
+    };
+
     const calculateHousePoints = () => {
         const housePoints = { Mason: 0, Sheppard: 0, Sumner: 0, Taylor: 0 };
         const pointsMapping = [5, 3, 1]; // 1st, 2nd, 3rd
 
-        ['male', 'female'].forEach(gender => {
-            if (players[gender]) {
-                const playerPool = [...players[gender]];
-                playerPool.forEach(p => {
-                    if (housePoints[p.house] !== undefined) {
-                        housePoints[p.house] += 1;
-                    }
-                });
+        let maleTournamentFinished = isTournamentFinished('male');
+        let femaleTournamentFinished = isTournamentFinished('female');
+        let hasMaleTournament = players.male && players.male.length > 0;
+        let hasFemaleTournament = players.female && players.female.length > 0;
 
-                playerPool.sort((a, b) => (b.w - a.w) || (b.pd - a.pd));
+        // Determine the overall state
+        let showFinalScores = 
+            (!hasMaleTournament || maleTournamentFinished) && 
+            (!hasFemaleTournament || femaleTournamentFinished);
+        
+        let tournamentInProgress = (hasMaleTournament || hasFemaleTournament) && !showFinalScores;
 
-                for (let i = 0; i < 3 && i < playerPool.length; i++) {
-                    const player = playerPool[i];
-                    if (housePoints[player.house] !== undefined) {
-                        housePoints[player.house] += pointsMapping[i];
+        if (showFinalScores) {
+            ['male', 'female'].forEach(gender => {
+                if (players[gender] && isTournamentFinished(gender)) {
+                    const playerPool = [...players[gender]];
+                    playerPool.forEach(p => {
+                        if (housePoints[p.house] !== undefined) housePoints[p.house] += 1;
+                    });
+                    playerPool.sort((a, b) => (b.w - a.w) || (b.pd - a.pd));
+                    for (let i = 0; i < 3 && i < playerPool.length; i++) {
+                        const player = playerPool[i];
+                        if (housePoints[player.house] !== undefined) housePoints[player.house] += pointsMapping[i];
                     }
                 }
-            }
-        });
+            });
+        }
 
+        // Update the UI based on the state
         for (const house in housePoints) {
             const scoreElement = document.querySelector(`#house-${house.toLowerCase()} .house-score`);
             if (scoreElement) {
-                scoreElement.textContent = housePoints[house];
+                if (tournamentInProgress) {
+                    scoreElement.textContent = "-";
+                } else {
+                    scoreElement.textContent = housePoints[house];
+                }
             }
         }
     };
@@ -283,11 +305,7 @@ document.addEventListener('DOMContentLoaded', () => {
     
     editPlayersBtn.addEventListener('click', () => {
         playerSetupSection.classList.toggle('hidden');
-        if (playerSetupSection.classList.contains('hidden')) {
-            editPlayersBtn.textContent = 'Edit Players';
-        } else {
-            editPlayersBtn.textContent = 'Done Editing';
-        }
+        editPlayersBtn.textContent = playerSetupSection.classList.contains('hidden') ? 'Edit Players' : 'Done Editing';
     });
 
     document.body.addEventListener('change', (e) => {
