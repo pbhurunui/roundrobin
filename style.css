@@ -58,56 +58,19 @@ h3 {
     display: inline-block;
 }
 
-/* --- House Points Section --- */
-.house-points-section h2 {
-    text-align: center;
-}
-.house-points-grid {
-    display: grid;
-    grid-template-columns: repeat(auto-fit, minmax(120px, 1fr));
-    gap: 15px;
-    margin-top: 15px;
-}
-.house-card {
-    padding: 15px;
-    border-radius: 6px;
-    text-align: center;
-    color: #fff;
-    font-weight: 700;
-}
-.house-name {
-    display: block;
-    font-size: 1rem;
-    text-transform: uppercase;
-}
-.house-score {
-    display: block;
-    font-size: 2rem;
-    font-family: 'Playfair Display', serif;
-}
-/* House Colors */
-#house-mason { background-color: #D4AF37; color: #042f1c; } /* Yellow/Gold */
-#house-sheppard { background-color: #006400; } /* Green */
-#house-sumner { background-color: #B22222; } /* Red */
-#house-taylor { background-color: #00008B; } /* Blue */
-
-
 /* --- Input & Button Styles --- */
 .player-input {
-    display: grid;
-    grid-template-columns: 2fr 1fr 1fr;
+    display: flex;
+    flex-wrap: wrap;
     gap: 10px;
     align-items: center;
     margin-bottom: 20px;
 }
-.player-input .gender-selector {
-    grid-column: 1 / -1; /* Span across all columns */
-    justify-self: center;
-    margin-top: 10px;
+
+.player-input input[type="text"] {
+    flex-grow: 1;
 }
-.player-input button {
-    grid-column: 1 / -1; /* Span across all columns */
-}
+
 .button-group {
     display: flex;
     gap: 15px;
