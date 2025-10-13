@@ -73,46 +73,59 @@
             <div class="button-group">
                 <button id="generate-schedule-btn" disabled>Generate Schedules</button>
                 <button id="edit-players-btn" class="hidden">Edit Players</button>
-                <button id="reset-tournament-btn" class="hidden">New Tournament</button>
+                <button id="finish-tournament-btn" class="hidden">Finish & Start New</button>
             </div>
         </div>
 
         <hr class="results-hr hidden">
 
-        <!-- Standings are at the top -->
-        <div id="male-tournament-area" class="hidden">
-            <h2>🏆 Men's Standings</h2>
-            <table id="male-standings-table">
-                <thead>
-                    <tr>
-                        <th>Rank</th><th>Player</th><th>Year</th><th>House</th><th>P</th><th>W</th><th>L</th><th>PD</th>
-                    </tr>
-                </thead>
-                <tbody></tbody>
-            </table>
+        <!-- Tournament History Section -->
+        <div class="history-section">
+            <h2>Past Tournaments</h2>
+            <select id="history-select">
+                <option value="">View tournament history...</option>
+            </select>
         </div>
+        <div id="archived-tournament-view" class="hidden"></div>
 
-        <div id="female-tournament-area" class="hidden">
-            <h2>🏆 Women's Standings</h2>
-            <table id="female-standings-table">
-                <thead>
-                    <tr>
-                        <th>Rank</th><th>Player</th><th>Year</th><th>House</th><th>P</th><th>W</th><th>L</th><th>PD</th>
-                    </tr>
-                </thead>
-                <tbody></tbody>
-            </table>
-        </div>
 
-        <!-- Schedules are below the standings -->
-        <div id="male-schedule-area" class="hidden">
-            <h2>📅 Men's Schedule & Scores</h2>
-            <div id="male-schedule-output"></div>
-        </div>
+        <!-- Active Tournament Area -->
+        <div id="active-tournament-area">
+            <!-- Standings are at the top -->
+            <div id="male-tournament-area" class="hidden">
+                <h2>🏆 Men's Standings</h2>
+                <table id="male-standings-table">
+                    <thead>
+                        <tr>
+                            <th>Rank</th><th>Player</th><th>Year</th><th>House</th><th>P</th><th>W</th><th>L</th><th>PD</th>
+                        </tr>
+                    </thead>
+                    <tbody></tbody>
+                </table>
+            </div>
 
-        <div id="female-schedule-area" class="hidden">
-            <h2>📅 Women's Schedule & Scores</h2>
-            <div id="female-schedule-output"></div>
+            <div id="female-tournament-area" class="hidden">
+                <h2>🏆 Women's Standings</h2>
+                <table id="female-standings-table">
+                    <thead>
+                        <tr>
+                            <th>Rank</th><th>Player</th><th>Year</th><th>House</th><th>P</th><th>W</th><th>L</th><th>PD</th>
+                        </tr>
+                    </thead>
+                    <tbody></tbody>
+                </table>
+            </div>
+
+            <!-- Schedules are below the standings -->
+            <div id="male-schedule-area" class="hidden">
+                <h2>📅 Men's Schedule & Scores</h2>
+                <div id="male-schedule-output"></div>
+            </div>
+
+            <div id="female-schedule-area" class="hidden">
+                <h2>📅 Women's Schedule & Scores</h2>
+                <div id="female-schedule-output"></div>
+            </div>
         </div>
 
     </div>
