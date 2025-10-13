@@ -3,7 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>ShuttleSort - Badminton Round Robin</title>
+    <title>Round Robin App</title>
     <link rel="stylesheet" href="style.css">
 </head>
 <body>
@@ -73,38 +73,27 @@
         </div>
     </div>
 
-    <!-- Firebase SDKs -->
+    <!-- Firebase SDKs (Version 8) -->
     <script src="https://www.gstatic.com/firebasejs/8.10.1/firebase-app.js"></script>
     <script src="https://www.gstatic.com/firebasejs/8.10.1/firebase-database.js"></script>
 
-    <script type="module">
-      // ----------------- IMPORTANT -----------------
-      // Replace this object with the firebaseConfig from your own Firebase project!
-      // ---------------------------------------------
-      // Import the functions you need from the SDKs you need
-        import { initializeApp } from "firebase/app";
-        import { getAnalytics } from "firebase/analytics";
-        // TODO: Add SDKs for Firebase products that you want to use
-        // https://firebase.google.com/docs/web/setup#available-libraries
-        
-        // Your web app's Firebase configuration
-        // For Firebase JS SDK v7.20.0 and later, measurementId is optional
-        const firebaseConfig = {
-          apiKey: "AIzaSyBoryH5nVaK3v4eU-pQfcNMDWdHHFJWz38",
-          authDomain: "roundrobin-4bb5d.firebaseapp.com",
-          databaseURL: "https://roundrobin-4bb5d-default-rtdb.firebaseio.com",
-          projectId: "roundrobin-4bb5d",
-          storageBucket: "roundrobin-4bb5d.firebasestorage.app",
-          messagingSenderId: "19125563929",
-          appId: "1:19125563929:web:dc55051461d3733c4f3088",
-          measurementId: "G-6745540PDD"
-        };
-        
-        // Initialize Firebase
-        const app = initializeApp(firebaseConfig);
-        const analytics = getAnalytics(app);
+    <script>
+      // Initialize Firebase using the global 'firebase' object that script.js expects
+      const firebaseConfig = {
+        apiKey: "AIzaSyBoryH5nVaK3v4eU-pQfcNMDWdHHFJWz38",
+        authDomain: "roundrobin-4bb5d.firebaseapp.com",
+        databaseURL: "https://roundrobin-4bb5d-default-rtdb.firebaseio.com",
+        projectId: "roundrobin-4bb5d",
+        storageBucket: "roundrobin-4bb5d.appspot.com",
+        messagingSenderId: "19125563929",
+        appId: "1:19125563929:web:dc55051461d3733c4f3088"
+      };
+      
+      // Initialize Firebase
+      firebase.initializeApp(firebaseConfig);
+    </script>
 
-    <!-- Your app's script (must be loaded after Firebase) -->
+    <!-- Your app's script (must be loaded AFTER Firebase is initialized) -->
     <script src="script.js"></script>
 
 </body>
