@@ -1,8 +1,6 @@
 document.addEventListener('DOMContentLoaded', () => {
     // --- DOM Elements ---
     const playerNameInput = document.getElementById('player-name');
-    const playerYearInput = document.getElementById('player-year');
-    const playerHouseSelect = document.getElementById('player-house');
     const addPlayerBtn = document.getElementById('add-player-btn');
     const generateScheduleBtn = document.getElementById('generate-schedule-btn');
     const playerSetupSection = document.getElementById('player-setup-section');
@@ -68,22 +66,19 @@ document.addEventListener('DOMContentLoaded', () => {
     // --- Main Logic (Functions now write directly to Firebase) ---
     const addPlayer = () => {
         const name = playerNameInput.value.trim();
-        const year = playerYearInput.value.trim();
-        const house = playerHouseSelect.value;
         const gender = document.querySelector('input[name="gender"]:checked').value;
 
-        if (name && year && typeof firebase !== 'undefined') {
+        if (name && typeof firebase !== 'undefined') {
             const currentPlayers = activePlayers[gender] || [];
             if (currentPlayers.some(p => p.name.toLowerCase() === name.toLowerCase())) return;
             
-            const newPlayer = { name, year, house, p: 0, w: 0, l: 0, pd: 0 };
+            const newPlayer = { name, p: 0, w: 0, l: 0, pd: 0 };
             const updatedPlayers = [...currentPlayers, newPlayer];
             
             const playersRef = firebase.database().ref(`active_tournament/players/${gender}`);
             playersRef.set(updatedPlayers);
 
             playerNameInput.value = '';
-            playerYearInput.value = '';
             playerNameInput.focus();
         }
     };
@@ -179,23 +174,19 @@ document.addEventListener('DOMContentLoaded', () => {
         }
 
         renderPlayers(activePlayers);
-        
-        const calculatedStandings = {}; 
 
         ['male', 'female'].forEach(gender => {
             if (activeSchedules[gender] && activeSchedules[gender].length > 0) {
                 ui[gender].tournamentArea.classList.remove('hidden');
                 ui[gender].scheduleArea.classList.remove('hidden');
                 renderSchedule(gender, activeSchedules, false);
-                calculatedStandings[gender] = updateStandings(gender, activePlayers, activeSchedules);
+                updateStandings(gender, activePlayers, activeSchedules);
             } else {
                 ui[gender].tournamentArea.classList.add('hidden');
                 ui[gender].scheduleArea.classList.add('hidden');
             }
         });
-
         updateGenerateButtonState();
-        calculateHousePoints(activePlayers, activeSchedules, calculatedStandings);
     }
 
     const renderPlayers = (playersData) => {
@@ -205,7 +196,7 @@ document.addEventListener('DOMContentLoaded', () => {
             if (playersData[gender]) {
                 playersData[gender].forEach((player, index) => {
                     const li = document.createElement('li');
-                    li.textContent = `${player.name} (${player.year}, ${player.house})`;
+                    li.textContent = player.name;
                     const deleteBtn = document.createElement('button');
                     deleteBtn.textContent = 'x';
                     deleteBtn.classList.add('delete-btn');
@@ -257,7 +248,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
         if (!playersData[gender] || !schedulesData[gender]) {
             tableBody.innerHTML = '';
-            return [];
+            return;
         };
 
         const playerPool = JSON.parse(JSON.stringify(playersData[gender]));
@@ -287,63 +278,8 @@ document.addEventListener('DOMContentLoaded', () => {
         tableBody.innerHTML = '';
         playerPool.forEach((player, index) => {
             const row = tableBody.insertRow();
-            row.innerHTML = `<td>${index + 1}</td> <td>${player.name}</td> <td>${player.year}</td> <td>${player.house}</td> <td>${player.p}</td> <td>${player.w}</td> <td>${player.l}</td> <td>${player.pd > 0 ? '+' : ''}${player.pd}</td>`;
+            row.innerHTML = `<td>${index + 1}</td> <td>${player.name}</td> <td>${player.p}</td> <td>${player.w}</td> <td>${player.l}</td> <td>${player.pd > 0 ? '+' : ''}${player.pd}</td>`;
         });
-
-        return playerPool;
-    };
-
-    const isTournamentFinished = (gender, schedulesData) => {
-        if (!schedulesData[gender] || schedulesData[gender].length === 0) return false;
-        return schedulesData[gender].every(round => 
-            round.every(match => match.score1 !== null && match.score2 !== null)
-        );
-    };
-
-    const calculateHousePoints = (playersData, schedulesData, calculatedStandings) => {
-        const housePoints = { Mason: 0, Sheppard: 0, Sumner: 0, Taylor: 0 };
-        const pointsMapping = [5, 3, 1];
-
-        const activeTournamentGenders = [];
-        if (playersData.male && playersData.male.length > 0 && schedulesData.male && schedulesData.male.length > 0) {
-            activeTournamentGenders.push('male');
-        }
-        if (playersData.female && playersData.female.length > 0 && schedulesData.female && schedulesData.female.length > 0) {
-            activeTournamentGenders.push('female');
-        }
-
-        if (activeTournamentGenders.length === 0) {
-            for (const house in housePoints) {
-                document.querySelector(`#house-${house.toLowerCase()} .house-score`).textContent = 0;
-            }
-            return;
-        }
-
-        const allFinished = activeTournamentGenders.every(gender => isTournamentFinished(gender, schedulesData));
-
-        if (allFinished) {
-            activeTournamentGenders.forEach(gender => {
-                const finalStandings = calculatedStandings[gender];
-                if (!finalStandings) return;
-
-                finalStandings.forEach((player, index) => {
-                    if (housePoints[player.house] !== undefined) {
-                        if (index < pointsMapping.length) {
-                            housePoints[player.house] += pointsMapping[index];
-                        } else {
-                            housePoints[player.house] += 1;
-                        }
-                    }
-                });
-            });
-        }
-
-        for (const house in housePoints) {
-            const scoreElement = document.querySelector(`#house-${house.toLowerCase()} .house-score`);
-            if (scoreElement) {
-                scoreElement.textContent = allFinished ? housePoints[house] : "-";
-            }
-        }
     };
     
     const renderHistoryDropdown = () => {
@@ -378,7 +314,7 @@ document.addEventListener('DOMContentLoaded', () => {
                     <div id="archived-view-${gender}">
                         <h2>🏆 Archived ${gender.charAt(0).toUpperCase() + gender.slice(1)}'s Standings</h2>
                         <table id="archived-standings-table">
-                            <thead><tr><th>Rank</th><th>Player</th><th>Year</th><th>House</th><th>P</th><th>W</th><th>L</th><th>PD</th></tr></thead>
+                            <thead><tr><th>Rank</th><th>Player</th><th>P</th><th>W</th><th>L</th><th>PD</th></tr></thead>
                             <tbody></tbody>
                         </table>
                         <h2>📅 Archived ${gender.charAt(0).toUpperCase() + gender.slice(1)}'s Schedule</h2>
@@ -402,7 +338,6 @@ document.addEventListener('DOMContentLoaded', () => {
     // --- Event Listeners ---
     addPlayerBtn.addEventListener('click', addPlayer);
     playerNameInput.addEventListener('keypress', (e) => { if (e.key === 'Enter') addPlayer(); });
-    playerYearInput.addEventListener('keypress', (e) => { if (e.key === 'Enter') addPlayer(); });
     generateScheduleBtn.addEventListener('click', generateAllSchedules);
     finishTournamentBtn.addEventListener('click', finishAndStartNewTournament);
     
