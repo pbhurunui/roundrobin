@@ -1,0 +1,166 @@
+/* --- Google Font Import --- */
+@import url('https://fonts.googleapis.com/css2?family=Playfair+Display:wght@700&family=Lato:wght@400;700&display=swap');
+
+/* --- Main Body & Theme --- */
+body {
+    font-family: 'Lato', -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+    background-color: #042f1c; /* Deep Wimbledon Green */
+    color: #EAE8D4; /* Creamy off-white text */
+    line-height: 1.6;
+    margin: 0;
+    padding: 20px;
+}
+
+.container {
+    max-width: 800px;
+    margin: 40px auto;
+    background-color: #0a3d2a; /* Slightly lighter green for the card */
+    padding: 25px 40px;
+    border-radius: 8px;
+    border: 1px solid #4A2A6C; /* Royal Purple border */
+    box-shadow: 0 8px 30px rgba(0, 0, 0, 0.5);
+}
+
+/* --- Header & Typography --- */
+header {
+    text-align: center;
+    border-bottom: 2px solid #D4AF37; /* Gold accent line */
+    padding-bottom: 15px;
+    margin-bottom: 25px;
+}
+
+header h1 {
+    font-family: 'Playfair Display', serif;
+    font-size: 3rem;
+    font-weight: 700;
+    margin: 0;
+    color: #FFFFFF;
+    letter-spacing: 1px;
+}
+
+header p {
+    color: #C0C0C0; /* Light silver for subtitle */
+    font-size: 1.1rem;
+    font-style: italic;
+}
+
+h2 {
+    font-family: 'Playfair Display', serif;
+    color: #FFFFFF;
+    font-size: 1.5rem;
+}
+
+h3 {
+    font-weight: 700;
+    color: #EAE8D4;
+    border-bottom: 2px solid #4A2A6C; /* Royal Purple */
+    padding-bottom: 5px;
+    display: inline-block;
+}
+
+/* --- Input & Button Styles --- */
+.player-input {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 10px;
+    align-items: center;
+    margin-bottom: 20px;
+}
+
+input[type="text"], .score-input {
+    flex-grow: 1;
+    padding: 12px;
+    background-color: #042f1c;
+    border: 1px solid #4A2A6C;
+    border-radius: 6px;
+    font-size: 16px;
+    color: #EAE8D4;
+    transition: all 0.2s ease-in-out;
+}
+
+input[type="text"]:focus, .score-input:focus {
+    outline: none;
+    border-color: #D4AF37; /* Gold focus */
+    box-shadow: 0 0 0 2px rgba(212, 175, 55, 0.3);
+}
+
+button {
+    padding: 12px 24px;
+    border: none;
+    background-color: #4A2A6C; /* Royal Purple */
+    color: #FFFFFF;
+    border-radius: 6px;
+    font-size: 16px;
+    font-weight: 700;
+    font-family: 'Lato', sans-serif;
+    cursor: pointer;
+    text-transform: uppercase;
+    letter-spacing: 1px;
+    transition: all 0.2s ease-in-out;
+}
+
+button:hover:not(:disabled) {
+    background-color: #5f3d8a;
+    transform: translateY(-1px);
+}
+
+button:disabled {
+    background: #2a1a3a;
+    color: #7a7a7a;
+    cursor: not-allowed;
+}
+
+.gender-selector { display: flex; align-items: center; gap: 15px; padding: 0 10px; }
+.gender-selector label { cursor: pointer; color: #C0C0C0; }
+
+/* --- Player Lists --- */
+.player-lists-container { display: grid; grid-template-columns: 1fr 1fr; gap: 30px; }
+#male-player-list, #female-player-list { list-style: none; padding: 0; margin-top: 15px; min-height: 50px; }
+#male-player-list li, #female-player-list li {
+    background-color: #042f1c; 
+    padding: 10px 15px; 
+    border-radius: 6px;
+    margin-bottom: 8px; 
+    display: flex; 
+    justify-content: space-between; 
+    align-items: center;
+    border: 1px solid #4A2A6C;
+}
+
+.delete-btn {
+    background-color: transparent; color: #C0C0C0; border: 1px solid #C0C0C0;
+    border-radius: 50%; width: 24px; height: 24px; cursor: pointer; font-weight: bold;
+    line-height: 22px; text-align: center; transition: all 0.2s;
+}
+.delete-btn:hover { background-color: #c0392b; color: #FFFFFF; border-color: #c0392b; }
+
+/* --- Schedule & Standings --- */
+.hidden { display: none; }
+hr { border: none; border-top: 1px solid #D4AF37; margin: 40px 0; }
+.round { margin-bottom: 25px; }
+
+.match {
+    display: grid; grid-template-columns: 1fr 60px 20px 60px 1fr;
+    align-items: center; gap: 10px; margin-bottom: 10px;
+    background-color: #042f1c; padding: 12px;
+    border-radius: 6px;
+    border: 1px solid #4A2A6C;
+}
+
+.player-name { font-weight: 700; }
+.player-name.p1 { text-align: right; }
+.player-name.p2 { text-align: left; }
+.vs { text-align: center; color: #C0C0C0; }
+
+table { width: 100%; border-collapse: collapse; margin-top: 20px; }
+th, td { padding: 14px; text-align: left; border-bottom: 1px solid #4A2A6C; }
+th {
+    background-color: #4A2A6C; /* Royal Purple header */
+    color: #FFFFFF; 
+    text-transform: uppercase;
+    font-size: 0.8rem; 
+    letter-spacing: 1px;
+}
+tbody tr { transition: background-color 0.2s; }
+tbody tr:hover { background-color: #0a4d3a; }
+
