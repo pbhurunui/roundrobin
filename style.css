@@ -58,6 +58,26 @@ h3 {
     display: inline-block;
 }
 
+/* --- Tournament Management --- */
+.tournament-management {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 15px;
+    margin-bottom: 25px;
+}
+.tournament-selector {
+    flex-grow: 1;
+}
+.create-tournament {
+    display: flex;
+    gap: 10px;
+    flex-grow: 1;
+}
+#new-tournament-name {
+    flex-grow: 1;
+}
+
+
 /* --- Input & Button Styles --- */
 .player-input {
     display: flex;
