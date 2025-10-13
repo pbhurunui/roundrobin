@@ -4,7 +4,7 @@ document.addEventListener('DOMContentLoaded', () => {
     const addPlayerBtn = document.getElementById('add-player-btn');
     const generateScheduleBtn = document.getElementById('generate-schedule-btn');
 
-    // --- App State ---
+    // --- App State (managed by Firebase listener) ---
     let players = { male: [], female: [] };
     let schedules = { male: [], female: [] };
 
@@ -24,23 +24,10 @@ document.addEventListener('DOMContentLoaded', () => {
         }
     };
 
-    // --- Firebase Data Persistence ---
-    function saveState() {
-        if (typeof firebase === 'undefined') {
-            console.error("Firebase is not initialized. Cannot save state.");
-            return;
-        }
-        const appState = {
-            players: players,
-            schedules: schedules
-        };
-        const db = firebase.database();
-        db.ref('tournament').set(appState);
-    }
-
+    // --- Firebase: The Single Source of Truth ---
     function setupRealtimeListener() {
         if (typeof firebase === 'undefined') {
-            console.error("Firebase is not initialized. Cannot set up listener.");
+            console.error("Firebase is not initialized.");
             return;
         }
         const db = firebase.database();
@@ -48,11 +35,12 @@ document.addEventListener('DOMContentLoaded', () => {
 
         tournamentRef.on('value', (snapshot) => {
             const appState = snapshot.val();
-            if (appState && appState.players && appState.schedules) {
-                players = appState.players;
-                schedules = appState.schedules;
+            if (appState) {
+                // Ensure local state always reflects the database, even if parts are empty
+                players = appState.players || { male: [], female: [] };
+                schedules = appState.schedules || { male: [], female: [] };
             } else {
-                // If there's no data in the database, ensure local state is fresh
+                // If there's nothing in the database, start with a clean slate
                 players = { male: [], female: [] };
                 schedules = { male: [], female: [] };
             }
@@ -61,8 +49,87 @@ document.addEventListener('DOMContentLoaded', () => {
             console.error("Firebase read failed:", error);
         });
     }
+    
+    // --- Main Logic (Functions now write directly to Firebase) ---
+    const addPlayer = () => {
+        const name = playerNameInput.value.trim();
+        const gender = document.querySelector('input[name="gender"]:checked').value;
 
-    // --- Rendering ---
+        if (name && typeof firebase !== 'undefined') {
+            const currentPlayers = players[gender] || [];
+            
+            if (currentPlayers.some(p => p.name.toLowerCase() === name.toLowerCase())) {
+                console.warn("Player already exists.");
+                playerNameInput.focus();
+                return; // Stop if player exists
+            }
+            
+            const newPlayer = { name, p: 0, w: 0, l: 0, pd: 0 };
+            const updatedPlayers = [...currentPlayers, newPlayer];
+            
+            // Tell the database to update the list for this gender
+            const playersRef = firebase.database().ref(`tournament/players/${gender}`);
+            playersRef.set(updatedPlayers);
+
+            playerNameInput.value = '';
+            playerNameInput.focus();
+        }
+    };
+    
+    const removePlayer = (gender, index) => {
+        if (players[gender] && players[gender][index]) {
+            // Create a new list without the player at the given index
+            const updatedPlayers = players[gender].filter((_, i) => i !== index);
+            
+            // Tell the database to update the player list and remove the schedule
+            const playersRef = firebase.database().ref(`tournament/players/${gender}`);
+            const scheduleRef = firebase.database().ref(`tournament/schedules/${gender}`);
+            
+            playersRef.set(updatedPlayers);
+            scheduleRef.remove(); // Also remove the corresponding schedule
+        }
+    };
+
+    const generateAllSchedules = () => {
+        // This is a larger update, so we'll calculate schedules locally and save the whole object
+        let newSchedules = { male: [], female: [] };
+        ['male', 'female'].forEach(gender => {
+            if (players[gender] && players[gender].length >= 2) {
+                newSchedules[gender] = generateTournament(gender);
+            }
+        });
+        
+        const schedulesRef = firebase.database().ref('tournament/schedules');
+        schedulesRef.set(newSchedules);
+    };
+
+    const generateTournament = (gender) => {
+        let playersForSchedule = [...players[gender].map(p => p.name)];
+        let newSchedule = [];
+        
+        if (playersForSchedule.length % 2 !== 0) {
+            playersForSchedule.push('BYE');
+        }
+        
+        const numPlayers = playersForSchedule.length;
+        const numRounds = numPlayers - 1;
+
+        for (let round = 0; round < numRounds; round++) {
+            const currentRound = [];
+            for (let i = 0; i < numPlayers / 2; i++) {
+                const p1 = playersForSchedule[i];
+                const p2 = playersForSchedule[numPlayers - 1 - i];
+                if (p1 !== 'BYE' && p2 !== 'BYE') {
+                    currentRound.push({ p1, p2, score1: null, score2: null });
+                }
+            }
+            newSchedule.push(currentRound);
+            playersForSchedule.splice(1, 0, playersForSchedule.pop());
+        }
+        return newSchedule;
+    };
+    
+    // --- Rendering (Only reads local state, never writes to it) ---
     function renderAll() {
         renderPlayers();
         ['male', 'female'].forEach(gender => {
@@ -95,68 +162,11 @@ document.addEventListener('DOMContentLoaded', () => {
             }
         });
     };
-    
-    const removePlayer = (gender, index) => {
-        if (players[gender] && players[gender][index]) {
-            players[gender].splice(index, 1);
-            schedules[gender] = [];
-            saveState();
-        }
-    };
 
     const updateGenerateButtonState = () => {
         const hasMalePlayers = players.male && players.male.length >= 2;
         const hasFemalePlayers = players.female && players.female.length >= 2;
         generateScheduleBtn.disabled = !hasMalePlayers && !hasFemalePlayers;
-    };
-
-    // --- Main Logic ---
-    const addPlayer = () => {
-        const name = playerNameInput.value.trim();
-        const gender = document.querySelector('input[name="gender"]:checked').value;
-        if (name) {
-            if (!players[gender]) {
-                players[gender] = [];
-            }
-            if (!players[gender].some(p => p.name.toLowerCase() === name.toLowerCase())) {
-                players[gender].push({ name, p: 0, w: 0, l: 0, pd: 0 });
-                playerNameInput.value = '';
-                saveState();
-            }
-        }
-        playerNameInput.focus();
-    };
-
-    const generateAllSchedules = () => {
-        ['male', 'female'].forEach(gender => {
-            if (players[gender] && players[gender].length >= 2) {
-                generateTournament(gender);
-            }
-        });
-        saveState();
-    };
-
-    const generateTournament = (gender) => {
-        let playersForSchedule = [...players[gender].map(p => p.name)];
-        if (playersForSchedule.length % 2 !== 0) {
-            playersForSchedule.push('BYE');
-        }
-        const numPlayers = playersForSchedule.length;
-        const numRounds = numPlayers - 1;
-        schedules[gender] = [];
-
-        for (let round = 0; round < numRounds; round++) {
-            const currentRound = [];
-            for (let i = 0; i < numPlayers / 2; i++) {
-                const p1 = playersForSchedule[i];
-                const p2 = playersForSchedule[numPlayers - 1 - i];
-                if (p1 !== 'BYE' && p2 !== 'BYE') {
-                    currentRound.push({ p1, p2, score1: null, score2: null });
-                }
-            }
-            schedules[gender].push(currentRound);
-            playersForSchedule.splice(1, 0, playersForSchedule.pop());
-        }
     };
 
     const renderSchedule = (gender) => {
@@ -189,7 +199,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
     const updateStandings = (gender) => {
         if (!players[gender] || !schedules[gender]) return;
-        const playerPool = players[gender];
+        const playerPool = [...players[gender]];
         
         playerPool.forEach(p => { p.p = 0; p.w = 0; p.l = 0; p.pd = 0; });
 
@@ -240,7 +250,6 @@ document.addEventListener('DOMContentLoaded', () => {
             const { gender, round, match, player } = e.target.dataset;
             const score = e.target.value === '' ? null : parseInt(e.target.value, 10);
             
-            // Directly update the database. The real-time listener will handle the UI update.
             if (typeof firebase !== 'undefined') {
                 const scoreRef = firebase.database().ref(`tournament/schedules/${gender}/${round}/${match}/score${player}`);
                 scoreRef.set(score);
