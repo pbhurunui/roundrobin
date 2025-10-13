@@ -13,7 +13,8 @@
             <p>A simple Round Robin generator for Sports</p>
         </header>
 
-        <div class="setup-section">
+        <!-- I've added an ID to this div to make it easy to hide -->
+        <div class="setup-section" id="player-setup-section">
             <h2>1. Add Players</h2>
             <div class="player-input">
                 <input type="text" id="player-name" placeholder="Enter player name...">
@@ -73,12 +74,11 @@
         </div>
     </div>
 
-    <!-- Firebase SDKs (Version 8) - This is the correct way for your script.js -->
+    <!-- Firebase SDKs (Version 8) -->
     <script src="https://www.gstatic.com/firebasejs/8.10.1/firebase-app.js"></script>
     <script src="https://www.gstatic.com/firebasejs/8.10.1/firebase-database.js"></script>
 
     <script>
-      // Initialize Firebase using the global 'firebase' object that script.js expects
       const firebaseConfig = {
         apiKey: "AIzaSyBoryH5nVaK3v4eU-pQfcNMDWdHHFJWz38",
         authDomain: "roundrobin-4bb5d.firebaseapp.com",
@@ -88,14 +88,10 @@
         messagingSenderId: "19125563929",
         appId: "1:19125563929:web:dc55051461d3733c4f3088"
       };
-      
-      // Initialize Firebase
       firebase.initializeApp(firebaseConfig);
     </script>
-
-    <!-- Your app's script (must be loaded AFTER Firebase is initialized) -->
+    
     <script src="script.js"></script>
-
 </body>
 </html>
 
