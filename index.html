@@ -3,24 +3,23 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Round Robin App</title>
+    <title>Bidd-Sports</title>
     <link rel="stylesheet" href="style.css">
 </head>
 <body>
     <div class="container">
         <header>
-            <h1>Round Robin</h1>
+            <h1>Bidd-Sports: Round Robin</h1>
             <p>A simple Round Robin generator for Sports</p>
         </header>
 
         <!-- Tournament Management Section -->
         <div class="tournament-management">
-            <div class="tournament-selector">
+            <h2>Tournaments</h2>
+            <div class="tournament-controls">
                 <select id="tournament-select">
                     <option value="">Select a Tournament...</option>
                 </select>
-            </div>
-            <div class="create-tournament">
                 <input type="text" id="new-tournament-name" placeholder="New Tournament Name...">
                 <button id="create-tournament-btn">Create</button>
             </div>
@@ -65,7 +64,7 @@
             <hr class="results-hr hidden">
 
             <!-- Tournament History Section -->
-            <div class="history-section">
+            <div class="history-section hidden">
                 <h2>Past Tournaments</h2>
                 <div class="history-controls">
                     <select id="history-select">
@@ -79,7 +78,6 @@
 
             <!-- Active Tournament Area -->
             <div id="active-tournament-area">
-                <!-- Standings are at the top -->
                 <div id="male-tournament-area" class="hidden">
                     <h2>🏆 Men's Standings</h2>
                     <table id="male-standings-table">
@@ -104,7 +102,6 @@
                     </table>
                 </div>
 
-                <!-- Schedules are below the standings -->
                 <div id="male-schedule-area" class="hidden">
                     <h2>📅 Men's Schedule & Scores</h2>
                     <div id="male-schedule-output"></div>
@@ -130,7 +127,7 @@
     </div>
 
 
-    <!-- Firebase SDKs (Version 8) -->
+    <!-- Firebase SDKs (Version 8) - This is the ONLY correct way for your script.js -->
     <script src="https://www.gstatic.com/firebasejs/8.10.1/firebase-app.js"></script>
     <script src="https://www.gstatic.com/firebasejs/8.10.1/firebase-database.js"></script>
 
