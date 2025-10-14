@@ -60,18 +60,25 @@ h3 {
 
 /* --- Tournament Management --- */
 .tournament-management {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 15px;
-    margin-bottom: 25px;
+    padding-bottom: 10px;
 }
-.tournament-selector {
-    flex-grow: 1;
+.tournament-management h2 {
+    text-align: center;
+    margin-bottom: 15px;
+}
+.tournament-controls {
+    display: grid;
+    grid-template-columns: 1fr;
+    gap: 15px;
+}
+@media (min-width: 600px) {
+    .tournament-controls {
+        grid-template-columns: 1fr 1fr;
+    }
 }
 .create-tournament {
     display: flex;
     gap: 10px;
-    flex-grow: 1;
 }
 #new-tournament-name {
     flex-grow: 1;
