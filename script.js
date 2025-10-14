@@ -323,7 +323,7 @@ document.addEventListener('DOMContentLoaded', () => {
     
     const renderHistoryDropdown = () => {
         const hasHistory = Object.keys(archivedTournaments).length > 0;
-        historySection.classList.toggle('hidden', !hasHistory && !currentTournamentId);
+        historySection.classList.toggle('hidden', !hasHistory);
         clearHistoryBtn.classList.toggle('hidden', !hasHistory);
 
         historySelect.innerHTML = '<option value="">View tournament history...</option>';
