@@ -4,7 +4,6 @@ document.addEventListener('DOMContentLoaded', () => {
     const addPlayerBtn = document.getElementById('add-player-btn');
     const generateScheduleBtn = document.getElementById('generate-schedule-btn');
     const playerSetupSection = document.getElementById('player-setup-section');
-    const resultsHr = document.querySelector('.results-hr');
     const editPlayersBtn = document.getElementById('edit-players-btn');
     const finishTournamentBtn = document.getElementById('finish-tournament-btn');
     const historySelect = document.getElementById('history-select');
@@ -18,6 +17,7 @@ document.addEventListener('DOMContentLoaded', () => {
     const newTournamentNameInput = document.getElementById('new-tournament-name');
     const createTournamentBtn = document.getElementById('create-tournament-btn');
     const appContent = document.getElementById('app-content');
+    const historySection = document.querySelector('.history-section');
 
     // --- App State ---
     let allTournaments = {};
@@ -82,6 +82,7 @@ document.addEventListener('DOMContentLoaded', () => {
         currentTournamentId = tournamentId;
         archivedTournamentView.classList.add('hidden');
         activeTournamentArea.classList.remove('hidden');
+        historySelect.value = ''; // Reset history dropdown
         renderCurrentTournamentView();
     };
 
@@ -107,16 +108,15 @@ document.addEventListener('DOMContentLoaded', () => {
 
     // --- Rendering ---
     const renderTournamentDropdown = () => {
+        const previousSelection = tournamentSelect.value;
         tournamentSelect.innerHTML = '<option value="">Select a Tournament...</option>';
         for (const id in allTournaments) {
             const option = document.createElement('option');
             option.value = id;
             option.textContent = allTournaments[id].name;
-            if (id === currentTournamentId) {
-                option.selected = true;
-            }
             tournamentSelect.appendChild(option);
         }
+        tournamentSelect.value = currentTournamentId || previousSelection || "";
     };
 
     function renderCurrentTournamentView() {
@@ -170,7 +170,7 @@ document.addEventListener('DOMContentLoaded', () => {
                     const li = document.createElement('li');
                     li.textContent = player.name;
                     const deleteBtn = document.createElement('button');
-                    deleteBtn.textContent = 'x';
+                    deleteBtn.textContent = '×';
                     deleteBtn.classList.add('delete-btn');
                     deleteBtn.onclick = () => removePlayer(gender, index);
                     li.appendChild(deleteBtn);
@@ -323,6 +323,7 @@ document.addEventListener('DOMContentLoaded', () => {
     
     const renderHistoryDropdown = () => {
         const hasHistory = Object.keys(archivedTournaments).length > 0;
+        historySection.classList.toggle('hidden', !hasHistory && !currentTournamentId);
         clearHistoryBtn.classList.toggle('hidden', !hasHistory);
 
         historySelect.innerHTML = '<option value="">View tournament history...</option>';
@@ -338,7 +339,7 @@ document.addEventListener('DOMContentLoaded', () => {
         if (!key) {
             archivedTournamentView.classList.add('hidden');
             activeTournamentArea.classList.remove('hidden');
-            renderCurrentTournamentView();
+            if(currentTournamentId) renderCurrentTournamentView();
             return;
         }
 
