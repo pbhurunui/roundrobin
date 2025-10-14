@@ -1,17 +1,7 @@
 import React, { useState, useEffect, useMemo } from 'react';
 import { initializeApp } from 'firebase/app';
-import { getAuth, signInWithCustomToken, onAuthStateChanged, signInAnonymously } from 'firebase/auth';
-import { 
-    getFirestore, 
-    doc, 
-    addDoc, 
-    collection, 
-    onSnapshot, 
-    query, 
-    writeBatch,
-    getDocs,
-    deleteDoc
-} from 'firebase/firestore';
+import { getAuth, signInAnonymously, onAuthStateChanged, signInWithCustomToken } from 'firebase/auth';
+import { getFirestore, doc, getDoc, addDoc, setDoc, updateDoc, deleteDoc, onSnapshot, collection, query, writeBatch, getDocs } from 'firebase/firestore';
 import { ArrowRight, Trophy, Users, Swords, Plus, Trash2, Shield, Repeat } from 'lucide-react';
 
 // --- Custom Modal Component ---
@@ -20,14 +10,15 @@ const Modal = ({ isOpen, onClose, onConfirm, title, children, confirmText = "Con
 
     return (
         <div 
-            className="fixed inset-0 bg-black bg-opacity-60 z-50 flex justify-center items-center p-4 transition-opacity duration-300 font-serif"
+            className="fixed inset-0 bg-black bg-opacity-60 z-50 flex justify-center items-center p-4 transition-opacity duration-300"
             onClick={onClose}
         >
             <div 
                 className="bg-white rounded-lg shadow-xl p-6 w-full max-w-md transform transition-all duration-300 scale-95 opacity-0 animate-scale-in"
                 onClick={e => e.stopPropagation()}
+                style={{ fontFamily: "'Merriweather', serif", background: '#f8f9fa' }}
             >
-                <h3 className="text-xl font-bold text-green-900 mb-4">{title}</h3>
+                <h3 className="text-xl font-bold text-gray-800 mb-4">{title}</h3>
                 <div className="text-gray-600 mb-6">
                     {children}
                 </div>
@@ -65,196 +56,203 @@ const initialAuthToken = typeof __initial_auth_token !== 'undefined' ? __initial
 
 // --- Main App Component ---
 const App = () => {
-    // Firebase state
     const [db, setDb] = useState(null);
-    const [auth, setAuth] = useState(null);
-    const [userId, setUserId] = useState(null);
     const [isAuthReady, setIsAuthReady] = useState(false);
-
-    // App state
     const [tournaments, setTournaments] = useState([]);
     const [selectedTournament, setSelectedTournament] = useState(null);
     const [isLoading, setIsLoading] = useState(true);
+    const [isCreating, setIsCreating] = useState(false);
+    const [newTournamentName, setNewTournamentName] = useState('');
+    const [error, setError] = useState('');
 
-    // --- Firebase Initialization ---
     useEffect(() => {
         try {
             const app = initializeApp(firebaseConfig);
             const firestore = getFirestore(app);
-            const authInstance = getAuth(app);
             setDb(firestore);
-            setAuth(authInstance);
 
-            const unsubscribe = onAuthStateChanged(authInstance, async (user) => {
+            const auth = getAuth(app);
+            onAuthStateChanged(auth, async (user) => {
                 if (user) {
-                    setUserId(user.uid);
+                    setIsAuthReady(true);
                 } else {
                     try {
-                         if (initialAuthToken) {
-                            await signInWithCustomToken(authInstance, initialAuthToken);
+                        if (initialAuthToken) {
+                            await signInWithCustomToken(auth, initialAuthToken);
                         } else {
-                            await signInAnonymously(authInstance);
+                            await signInAnonymously(auth);
                         }
-                    } catch(authError){
-                         console.error("Authentication failed:", authError);
+                        // onAuthStateChanged will be called again once signed in, which will set isAuthReady
+                    } catch (authError) {
+                        console.error("Authentication error:", authError);
+                        setError("Could not authenticate with the service.");
                     }
                 }
-                setIsAuthReady(true);
             });
-            return () => unsubscribe();
-        } catch (error) {
-            console.error("Error initializing Firebase:", error);
-            setIsLoading(false);
+
+        } catch (e) {
+            console.error("Firebase initialization error:", e);
+            setError("Could not connect to the database. Please refresh the page.");
         }
     }, []);
 
-    // --- Data Fetching: Tournaments ---
     useEffect(() => {
-        if (!isAuthReady || !db) return;
-
+        if (!db || !isAuthReady) return;
+        
         setIsLoading(true);
         const tournamentsCollectionPath = `/artifacts/${appId}/public/data/tournaments`;
         const q = query(collection(db, tournamentsCollectionPath));
-
-        const unsubscribe = onSnapshot(q, (querySnapshot) => {
-            const tournamentsData = querySnapshot.docs.map(doc => ({ id: doc.id, ...doc.data() }));
+        const unsubscribe = onSnapshot(q, (snapshot) => {
+            const tournamentsData = snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() }));
             setTournaments(tournamentsData);
             setIsLoading(false);
-        }, (error) => {
-            console.error("Error fetching tournaments:", error);
+        }, (err) => {
+            console.error("Error fetching tournaments:", err);
+            setError("Failed to fetch tournament data. Check database rules.");
             setIsLoading(false);
         });
 
         return () => unsubscribe();
-    }, [isAuthReady, db]);
+    }, [db, isAuthReady]);
 
-    // --- Handlers ---
     const handleCreateTournament = async (name) => {
         if (!db || !name.trim()) return;
-        const tournamentsCollectionPath = `/artifacts/${appId}/public/data/tournaments`;
+        setIsCreating(true);
         try {
-            await addDoc(collection(db, tournamentsCollectionPath), {
+            await addDoc(collection(db, `/artifacts/${appId}/public/data/tournaments`), {
                 name: name.trim(),
-                createdAt: new Date(),
+                createdAt: new Date()
             });
+            setNewTournamentName('');
         } catch (error) {
             console.error("Error creating tournament:", error);
+            setError("Failed to create tournament.");
+        } finally {
+            setIsCreating(false);
         }
     };
 
     const handleDeleteTournament = async (tournamentId) => {
         if (!db) return;
-        
         try {
             const tournamentDocRef = doc(db, `/artifacts/${appId}/public/data/tournaments`, tournamentId);
             
             // Delete subcollections (players, schedule)
-            const playersQuery = query(collection(tournamentDocRef, 'players'));
-            const scheduleQuery = query(collection(tournamentDocRef, 'schedule'));
+            const playersRef = collection(db, `${tournamentDocRef.path}/players`);
+            const scheduleRef = collection(db, `${tournamentDocRef.path}/schedule`);
             
-            const playersSnapshot = await getDocs(playersQuery);
-            const scheduleSnapshot = await getDocs(scheduleQuery);
-
+            const [playersSnapshot, scheduleSnapshot] = await Promise.all([getDocs(playersRef), getDocs(scheduleRef)]);
+            
             const batch = writeBatch(db);
-            playersSnapshot.docs.forEach(d => batch.delete(d.ref));
-            scheduleSnapshot.docs.forEach(d => batch.delete(d.ref));
+            playersSnapshot.forEach(doc => batch.delete(doc.ref));
+            scheduleSnapshot.forEach(doc => batch.delete(doc.ref));
+            
+            // Delete the tournament doc itself
             batch.delete(tournamentDocRef);
             
             await batch.commit();
-            setSelectedTournament(null);
+            setSelectedTournament(null); // Go back to the main screen
 
         } catch (error) {
             console.error("Error deleting tournament:", error);
+            setError("Failed to delete tournament and its data.");
         }
+    };
+    
+    if (error) {
+        return <div className="min-h-screen bg-[#f0f2f5] flex items-center justify-center p-4"><div className="text-red-500 bg-red-100 p-4 rounded-lg">{error}</div></div>
     }
-
 
     if (isLoading) {
-        return <div className="min-h-screen bg-stone-100 flex items-center justify-center font-serif"><div className="text-xl font-semibold text-green-900">Loading Tournaments...</div></div>;
-    }
-    
-    if (selectedTournament) {
-        return <TournamentManager db={db} tournament={selectedTournament} onBack={() => setSelectedTournament(null)} onDelete={handleDeleteTournament} />;
+        return <div className="min-h-screen bg-[#002B11] flex items-center justify-center text-white font-serif">Loading Tournaments...</div>;
     }
 
     return (
-        <>
+        <div className="min-h-screen bg-gray-100 text-gray-800" style={{ fontFamily: "'Merriweather', serif", background: 'linear-gradient(135deg, #002B11 0%, #004D20 100%)' }}>
+            <div className="container mx-auto p-4 sm:p-6 md:p-8">
+                {selectedTournament ? (
+                    <TournamentManager
+                        db={db}
+                        tournament={selectedTournament}
+                        onBack={() => setSelectedTournament(null)}
+                        onDelete={handleDeleteTournament}
+                    />
+                ) : (
+                    <TournamentSelector
+                        tournaments={tournaments}
+                        onSelect={setSelectedTournament}
+                        onCreate={handleCreateTournament}
+                        isCreating={isCreating}
+                        newName={newTournamentName}
+                        setNewName={setNewTournamentName}
+                    />
+                )}
+            </div>
             <style>{`
                 @import url('https://fonts.googleapis.com/css2?family=Merriweather:wght@400;700&display=swap');
-                body { font-family: 'Merriweather', serif; }
             `}</style>
-            <div className="min-h-screen bg-stone-100 p-4 sm:p-6 md:p-8 font-serif">
-                <div className="max-w-4xl mx-auto">
-                    <header className="flex items-center space-x-4 mb-8">
-                        <Trophy className="w-12 h-12 text-amber-500" />
-                        <div>
-                            <h1 className="text-4xl font-bold text-green-900">Round Robin Manager</h1>
-                            <p className="text-gray-600">A Tradition of Sporting Excellence</p>
-                        </div>
-                    </header>
-                    <TournamentCreator onCreate={handleCreateTournament} />
-                    <TournamentList tournaments={tournaments} onSelect={setSelectedTournament} />
-                </div>
-            </div>
-        </>
+        </div>
     );
 };
 
-// --- Tournament Creator Component ---
-const TournamentCreator = ({ onCreate }) => {
-    const [name, setName] = useState('');
-
+// --- Tournament Selector Component (Landing Page) ---
+const TournamentSelector = ({ tournaments, onSelect, onCreate, isCreating, newName, setNewName }) => {
     const handleSubmit = (e) => {
         e.preventDefault();
-        if (name.trim()) {
-            onCreate(name);
-            setName('');
-        }
+        onCreate(newName);
     };
 
     return (
-        <div className="bg-white p-6 rounded-lg shadow-lg border-t-4 border-green-800 mb-8">
-            <h2 className="text-2xl font-bold text-green-900 mb-4">Create a New Tournament</h2>
-            <form onSubmit={handleSubmit} className="flex flex-col sm:flex-row gap-3">
-                <input
-                    type="text"
-                    value={name}
-                    onChange={(e) => setName(e.target.value)}
-                    placeholder="e.g., The All England Championships"
-                    className="flex-grow p-3 border-2 border-gray-300 rounded-lg focus:ring-2 focus:ring-green-800 focus:border-green-800 transition"
-                />
-                <button type="submit" className="flex items-center justify-center gap-2 bg-green-800 text-white font-bold py-3 px-6 rounded-lg hover:bg-green-900 transition shadow-md active:scale-95">
-                    <Plus size={20} /> Create
-                </button>
-            </form>
-        </div>
-    );
-};
+        <div className="max-w-3xl mx-auto">
+            <header className="text-center mb-10 border-b-2 border-[#A07C43] pb-4">
+                <h1 className="text-4xl sm:text-5xl font-bold text-white tracking-wider">Bidd-Sports: Round Robin</h1>
+                <p className="text-lg text-gray-300 mt-2">Hurunui Edition</p>
+            </header>
+            
+            <div className="bg-white/10 backdrop-blur-sm p-6 sm:p-8 rounded-xl shadow-2xl">
+                <h2 className="text-2xl font-semibold text-white mb-6">Select a Tournament</h2>
+                <div className="space-y-4 mb-8">
+                    {tournaments.length > 0 ? (
+                        tournaments.map(t => (
+                            <button
+                                key={t.id}
+                                onClick={() => onSelect(t)}
+                                className="w-full text-left flex justify-between items-center bg-[#f8f9fa] p-4 rounded-lg shadow-md hover:shadow-lg hover:bg-white transition-all duration-300 group"
+                            >
+                                <span className="text-xl font-semibold text-[#002B11]">{t.name}</span>
+                                <ArrowRight className="text-[#004D20] opacity-0 group-hover:opacity-100 transition-opacity" />
+                            </button>
+                        ))
+                    ) : (
+                        <p className="text-center text-gray-300">No tournaments found. Create one to get started!</p>
+                    )}
+                </div>
 
-// --- Tournament List Component ---
-const TournamentList = ({ tournaments, onSelect }) => {
-    if (!tournaments.length) {
-        return (
-            <div className="text-center py-10 px-6 bg-white rounded-lg shadow-lg border-t-4 border-green-800">
-                <p className="text-gray-600">No tournaments found. Create one to get started!</p>
+                <div className="border-t border-white/20 pt-6">
+                    <h3 className="text-xl font-semibold text-white mb-4">Create New Tournament</h3>
+                    <form onSubmit={handleSubmit} className="flex flex-col sm:flex-row gap-3">
+                        <input
+                            type="text"
+                            value={newName}
+                            onChange={(e) => setNewName(e.target.value)}
+                            placeholder="e.g., Summer Championship 2024"
+                            className="flex-grow p-3 rounded-md border border-gray-300 focus:ring-2 focus:ring-[#6B46C1] focus:outline-none transition"
+                            required
+                        />
+                        <button
+                            type="submit"
+                            disabled={isCreating}
+                            className="bg-[#6B46C1] text-white font-bold py-3 px-6 rounded-md hover:bg-[#5a3a9e] transition-colors shadow-lg disabled:bg-gray-400"
+                        >
+                            {isCreating ? 'Creating...' : 'Create Tournament'}
+                        </button>
+                    </form>
+                </div>
             </div>
-        );
-    }
-
-    return (
-        <div className="bg-white p-6 rounded-lg shadow-lg border-t-4 border-green-800">
-            <h2 className="text-2xl font-bold text-green-900 mb-4">Existing Tournaments</h2>
-            <ul className="space-y-3">
-                {tournaments.sort((a,b) => b.createdAt?.seconds - a.createdAt?.seconds).map(t => (
-                    <li key={t.id} onClick={() => onSelect(t)} className="flex justify-between items-center p-4 border-2 border-gray-200 rounded-lg hover:bg-green-50/50 hover:border-green-800 cursor-pointer transition-all duration-200">
-                        <span className="font-bold text-lg text-green-900">{t.name}</span>
-                        <ArrowRight className="w-6 h-6 text-green-800" />
-                    </li>
-                ))}
-            </ul>
         </div>
     );
 };
+
 
 // --- Tournament Manager Component (Main View for a selected tournament) ---
 const TournamentManager = ({ db, tournament, onBack, onDelete }) => {
@@ -265,95 +263,85 @@ const TournamentManager = ({ db, tournament, onBack, onDelete }) => {
     
     const tournamentDocPath = `/artifacts/${appId}/public/data/tournaments/${tournament.id}`;
 
-    // --- Data Fetching: Players & Schedule ---
     useEffect(() => {
         if (!db) return;
-        const playersQuery = query(collection(db, `${tournamentDocPath}/players`));
-        const scheduleQuery = query(collection(db, `${tournamentDocPath}/schedule`));
-
-        const unsubPlayers = onSnapshot(playersQuery, (snapshot) => {
+        const unsubPlayers = onSnapshot(collection(db, `${tournamentDocPath}/players`), (snapshot) => {
             setPlayers(snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() })));
         });
-        const unsubSchedule = onSnapshot(scheduleQuery, (snapshot) => {
+        const unsubSchedule = onSnapshot(collection(db, `${tournamentDocPath}/schedule`), (snapshot) => {
             setSchedule(snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() })));
         });
-
         return () => {
             unsubPlayers();
             unsubSchedule();
         };
     }, [db, tournament.id]);
-    
-    const malePlayers = useMemo(() => players.filter(p => p.gender === 'Male'), [players]);
-    const femalePlayers = useMemo(() => players.filter(p => p.gender === 'Female'), [players]);
+
+    const malePlayers = players.filter(p => p.gender === 'Male');
+    const femalePlayers = players.filter(p => p.gender === 'Female');
 
     return (
-        <>
-            <style>{`
-                @import url('https://fonts.googleapis.com/css2?family=Merriweather:wght@400;700&display=swap');
-                body { font-family: 'Merriweather', serif; }
-            `}</style>
-            <div className="min-h-screen bg-stone-100 p-4 sm:p-6 md:p-8 font-serif">
-                <div className="max-w-7xl mx-auto">
-                    <header className="mb-6">
-                        <button onClick={onBack} className="text-green-800 font-bold hover:underline mb-2">&larr; Back to all tournaments</button>
-                        <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center">
-                            <div>
-                                <h1 className="text-4xl font-bold text-green-900">{tournament.name}</h1>
-                            </div>
-                            <button onClick={() => setIsDeleteModalOpen(true)} className="mt-2 sm:mt-0 flex items-center justify-center gap-2 bg-purple-800 text-white font-semibold py-2 px-4 rounded-lg hover:bg-purple-900 transition shadow active:scale-95">
-                                <Trash2 size={16} /> Delete Tournament
-                            </button>
-                        </div>
-                    </header>
-
-                    <div className="flex border-b-2 border-green-800/20 mb-6">
-                        <TabButton name="Players" icon={<Users size={18} />} activeTab={activeTab} setActiveTab={setActiveTab} tabId="players" />
-                        <TabButton name="Gentlemen's Singles" icon={<Swords size={18} />} activeTab={activeTab} setActiveTab={setActiveTab} tabId="men" />
-                        <TabButton name="Ladies' Singles" icon={<Shield size={18} />} activeTab={activeTab} setActiveTab={setActiveTab} tabId="women" />
-                    </div>
-
-                    <div className="transition-all duration-300">
-                        {activeTab === 'players' && <PlayerManagement db={db} tournamentDocPath={tournamentDocPath} malePlayers={malePlayers} femalePlayers={femalePlayers} />}
-                        {activeTab === 'men' && <ScheduleView db={db} tournamentDocPath={tournamentDocPath} gender="Gentlemen's" players={malePlayers} schedule={schedule.filter(s => s.gender === "Gentlemen's")} />}
-                        {activeTab === 'women' && <ScheduleView db={db} tournamentDocPath={tournamentDocPath} gender="Ladies'" players={femalePlayers} schedule={schedule.filter(s => s.gender === "Ladies'")} />}
-                    </div>
-                </div>
-                <Modal
-                    isOpen={isDeleteModalOpen}
-                    onClose={() => setIsDeleteModalOpen(false)}
-                    onConfirm={() => {
-                        onDelete(tournament.id);
-                        setIsDeleteModalOpen(false);
-                    }}
-                    title="Confirm Tournament Deletion"
-                    confirmText="Delete Forever"
-                    confirmColor="bg-purple-800 hover:bg-purple-900"
-                >
-                    <p>Are you sure you want to delete this entire tournament? All players, schedules, and scores will be permanently removed. This action cannot be undone.</p>
-                </Modal>
+        <div>
+            <div className="mb-6">
+                <button onClick={onBack} className="text-white hover:text-gray-200 transition">&larr; Back to Tournaments</button>
             </div>
-        </>
+            <div className="bg-[#f8f9fa] rounded-xl shadow-2xl p-4 sm:p-6 md:p-8">
+                <header className="border-b-2 border-gray-200 pb-4 mb-6">
+                    <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center">
+                        <div>
+                            <h1 className="text-3xl font-bold text-[#002B11]">{tournament.name}</h1>
+                        </div>
+                        <button onClick={() => setIsDeleteModalOpen(true)} className="mt-2 sm:mt-0 flex items-center justify-center gap-2 bg-red-600 text-white font-semibold py-2 px-4 rounded-lg hover:bg-red-700 transition shadow active:scale-95">
+                            <Trash2 size={16} /> Delete Tournament
+                        </button>
+                    </div>
+                </header>
+
+                <div className="mb-6 flex flex-wrap gap-2 border-b border-gray-200 pb-2">
+                    <TabButton icon={<Users />} label="Players" isActive={activeTab === 'players'} onClick={() => setActiveTab('players')} />
+                    <TabButton icon={<Swords />} label="Men's Division" isActive={activeTab === 'men'} onClick={() => setActiveTab('men')} />
+                    <TabButton icon={<Swords />} label="Women's Division" isActive={activeTab === 'women'} onClick={() => setActiveTab('women')} />
+                </div>
+
+                <div>
+                    {activeTab === 'players' && <PlayerManagement db={db} tournamentDocPath={tournamentDocPath} malePlayers={malePlayers} femalePlayers={femalePlayers} />}
+                    {activeTab === 'men' && <ScheduleView db={db} tournamentDocPath={tournamentDocPath} gender="Male" players={malePlayers} schedule={schedule.filter(s => s.gender === 'Male')} />}
+                    {activeTab === 'women' && <ScheduleView db={db} tournamentDocPath={tournamentDocPath} gender="Female" players={femalePlayers} schedule={schedule.filter(s => s.gender === 'Female')} />}
+                </div>
+            </div>
+            <Modal
+                isOpen={isDeleteModalOpen}
+                onClose={() => setIsDeleteModalOpen(false)}
+                onConfirm={() => {
+                    onDelete(tournament.id);
+                    setIsDeleteModalOpen(false);
+                }}
+                title="Confirm Tournament Deletion"
+                confirmText="Delete Forever"
+            >
+                <p>Are you sure you want to delete this entire tournament? All players, schedules, and scores will be permanently removed. This action cannot be undone.</p>
+            </Modal>
+        </div>
     );
 };
 
-// --- Tab Button Component ---
-const TabButton = ({ name, icon, activeTab, setActiveTab, tabId }) => {
-    const isActive = activeTab === tabId;
-    return (
-        <button
-            onClick={() => setActiveTab(tabId)}
-            className={`flex items-center gap-2 px-4 py-3 -mb-px text-base font-bold transition-colors duration-200 ${isActive ? 'border-b-4 border-green-800 text-green-800' : 'text-gray-500 hover:text-green-700'}`}
-        >
-            {icon} {name}
-        </button>
-    );
-};
+const TabButton = ({ icon, label, isActive, onClick }) => (
+    <button
+        onClick={onClick}
+        className={`flex items-center gap-2 py-2 px-4 rounded-t-lg font-semibold transition-colors ${
+            isActive ? 'bg-[#004D20] text-white' : 'bg-transparent text-gray-600 hover:bg-gray-200'
+        }`}
+    >
+        {icon}
+        {label}
+    </button>
+);
+
 
 // --- Player Management Component ---
 const PlayerManagement = ({ db, tournamentDocPath, malePlayers, femalePlayers }) => {
     const [name, setName] = useState('');
-    const [gender, setGender] = useState("Gentlemen's");
+    const [gender, setGender] = useState('Male');
     const [playerToDelete, setPlayerToDelete] = useState(null);
 
     const handleAddPlayer = async (e) => {
@@ -365,7 +353,7 @@ const PlayerManagement = ({ db, tournamentDocPath, malePlayers, femalePlayers })
                 gender,
                 wins: 0,
                 losses: 0,
-                draws: 0,
+                draws: 0
             });
             setName('');
         } catch (error) {
@@ -385,29 +373,29 @@ const PlayerManagement = ({ db, tournamentDocPath, malePlayers, femalePlayers })
     };
 
     return (
-        <div className="grid grid-cols-1 lg:grid-cols-3 gap-8">
-            <div className="lg:col-span-1 bg-white p-6 rounded-lg shadow-lg border-t-4 border-green-800">
-                <h3 className="text-2xl font-bold text-green-900 mb-4">Add Player</h3>
+        <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
+            <div className="bg-gray-50 p-4 rounded-lg shadow-inner">
+                <h3 className="text-xl font-semibold text-gray-700 mb-4">Add New Player</h3>
                 <form onSubmit={handleAddPlayer} className="space-y-4">
                     <div>
-                        <label htmlFor="playerName" className="block text-sm font-bold text-gray-600 mb-1">Player Name</label>
-                        <input id="playerName" type="text" value={name} onChange={(e) => setName(e.target.value)} placeholder="Enter name" className="w-full p-2 border-2 border-gray-300 rounded-md focus:ring-green-800 focus:border-green-800" />
+                        <label className="block text-sm font-medium text-gray-600 mb-1">Name</label>
+                        <input type="text" value={name} onChange={e => setName(e.target.value)} className="w-full p-2 border border-gray-300 rounded-md" required />
                     </div>
                     <div>
-                        <label className="block text-sm font-bold text-gray-600 mb-1">Division</label>
-                        <select value={gender} onChange={(e) => setGender(e.target.value)} className="w-full p-2 border-2 border-gray-300 rounded-md bg-white focus:ring-green-800 focus:border-green-800">
-                            <option value="Gentlemen's">Gentlemen's</option>
-                            <option value="Ladies'">Ladies'</option>
+                        <label className="block text-sm font-medium text-gray-600 mb-1">Gender</label>
+                        <select value={gender} onChange={e => setGender(e.target.value)} className="w-full p-2 border border-gray-300 rounded-md">
+                            <option>Male</option>
+                            <option>Female</option>
                         </select>
                     </div>
-                    <button type="submit" className="w-full flex items-center justify-center gap-2 bg-green-800 text-white font-bold py-3 px-4 rounded-md hover:bg-green-900 transition shadow-md active:scale-95">
+                    <button type="submit" className="w-full flex items-center justify-center gap-2 bg-[#004D20] text-white font-semibold py-2 px-4 rounded-md hover:bg-[#002B11] transition shadow active:scale-95">
                         <Plus size={18} /> Add Player
                     </button>
                 </form>
             </div>
-            <div className="lg:col-span-2 grid grid-cols-1 md:grid-cols-2 gap-8">
-                <PlayerList title="Gentlemen's Roster" players={malePlayers} onDelete={(player) => setPlayerToDelete(player)} />
-                <PlayerList title="Ladies' Roster" players={femalePlayers} onDelete={(player) => setPlayerToDelete(player)} />
+            <div className="lg:col-span-2 grid grid-cols-1 md:grid-cols-2 gap-6">
+                <PlayerList title="Men's Roster" players={malePlayers} onDelete={(player) => setPlayerToDelete(player)} />
+                <PlayerList title="Women's Roster" players={femalePlayers} onDelete={(player) => setPlayerToDelete(player)} />
             </div>
             <Modal
                 isOpen={!!playerToDelete}
@@ -415,7 +403,6 @@ const PlayerManagement = ({ db, tournamentDocPath, malePlayers, femalePlayers })
                 onConfirm={handleConfirmDeletePlayer}
                 title="Confirm Player Deletion"
                 confirmText="Delete"
-                confirmColor="bg-purple-800 hover:bg-purple-900"
             >
                 <p>Are you sure you want to delete the player <span className="font-bold">{playerToDelete?.name}</span>? This will not update existing schedules, but they will be removed from the roster.</p>
             </Modal>
@@ -423,39 +410,37 @@ const PlayerManagement = ({ db, tournamentDocPath, malePlayers, femalePlayers })
     );
 };
 
-// --- Player List Component ---
 const PlayerList = ({ title, players, onDelete }) => (
-    <div className="bg-white p-6 rounded-lg shadow-lg border-t-4 border-green-800">
-        <h3 className="text-2xl font-bold text-green-900 mb-4">{title} ({players.length})</h3>
+    <div className="bg-gray-50 p-4 rounded-lg shadow-inner">
+        <h3 className="text-xl font-semibold text-gray-700 mb-4">{title}</h3>
         {players.length > 0 ? (
             <ul className="space-y-2 max-h-96 overflow-y-auto pr-2">
                 {players.map(p => (
-                    <li key={p.id} className="flex justify-between items-center bg-gray-50 p-3 rounded-md">
-                        <span className="text-gray-800 font-semibold">{p.name}</span>
-                        <button onClick={() => onDelete(p)} className="text-purple-700 hover:text-purple-900 p-1 rounded-full hover:bg-purple-100 transition">
+                    <li key={p.id} className="flex justify-between items-center bg-white p-2 rounded-md shadow-sm">
+                        <span className="text-gray-800">{p.name}</span>
+                        <button onClick={() => onDelete(p)} className="text-red-500 hover:text-red-700 p-1 rounded-full hover:bg-red-100 transition">
                             <Trash2 size={16} />
                         </button>
                     </li>
                 ))}
             </ul>
-        ) : (
-            <p className="text-gray-500 text-sm">No players added yet.</p>
-        )}
+        ) : <p className="text-center text-gray-500 pt-4">No players yet.</p>}
     </div>
 );
+
 
 // --- Schedule View Component (for a single gender) ---
 const ScheduleView = ({ db, tournamentDocPath, gender, players, schedule }) => {
     const [scores, setScores] = useState({});
     const [isModalOpen, setIsModalOpen] = useState(false);
-    const [modalContent, setModalContent] = useState({ title: '', body: '', onConfirm: null, confirmText: 'Confirm', confirmColor: 'bg-green-800 hover:bg-green-900' });
+    const [modalContent, setModalContent] = useState({ title: '', body: '', onConfirm: null, confirmText: 'Confirm', confirmColor: 'bg-red-600 hover:bg-red-700' });
 
     useEffect(() => {
         const initialScores = {};
         schedule.forEach(match => {
             initialScores[match.id] = {
-                score1: match.score1 ?? '',
-                score2: match.score2 ?? ''
+                player1: match.score1 ?? '',
+                player2: match.score2 ?? ''
             };
         });
         setScores(initialScores);
@@ -465,7 +450,7 @@ const ScheduleView = ({ db, tournamentDocPath, gender, players, schedule }) => {
         if (players.length < 2) {
             setModalContent({ 
                 title: 'Cannot Generate Schedule', 
-                body: `You need at least 2 players in the ${gender} division to generate a schedule. Please add more players in the 'Players' tab.`, 
+                body: `You need at least 2 players in the ${gender}'s division to generate a schedule. Please add more players in the 'Players' tab.`, 
                 onConfirm: null 
             });
             setIsModalOpen(true);
@@ -484,7 +469,7 @@ const ScheduleView = ({ db, tournamentDocPath, gender, players, schedule }) => {
                 setIsModalOpen(false);
             },
             confirmText: 'Yes, Generate',
-            confirmColor: 'bg-green-800 hover:bg-green-900'
+            confirmColor: 'bg-green-600 hover:bg-green-700'
         });
         setIsModalOpen(true);
     };
@@ -493,36 +478,35 @@ const ScheduleView = ({ db, tournamentDocPath, gender, players, schedule }) => {
         // Round Robin Algorithm
         let playerPool = [...players];
         if (playerPool.length % 2 !== 0) {
-            playerPool.push({ id: 'bye', name: 'BYE' });
+            playerPool.push({ name: 'BYE', id: 'BYE' });
         }
         
         const numRounds = playerPool.length - 1;
-        const halfSize = playerPool.length / 2;
         const newSchedule = [];
 
         for (let round = 0; round < numRounds; round++) {
-            for (let i = 0; i < halfSize; i++) {
+            for (let i = 0; i < playerPool.length / 2; i++) {
                 const player1 = playerPool[i];
                 const player2 = playerPool[playerPool.length - 1 - i];
 
-                if (player1.id !== 'bye' && player2.id !== 'bye') {
+                if (player1.id !== 'BYE' && player2.id !== 'BYE') {
                     newSchedule.push({
                         round: round + 1,
+                        player1: player1.name,
+                        player1Id: player1.id,
+                        player2: player2.name,
+                        player2Id: player2.id,
                         gender,
-                        player1: { id: player1.id, name: player1.name },
-                        player2: { id: player2.id, name: player2.name },
                         score1: null,
                         score2: null,
-                        winner: null,
                     });
                 }
             }
-            // Rotate players
+            // Rotate players for the next round, keeping the first player fixed
             const lastPlayer = playerPool.pop();
             playerPool.splice(1, 0, lastPlayer);
         }
-
-        // Firestore update
+        
         try {
             const batch = writeBatch(db);
             // Delete old schedule for this gender
@@ -556,61 +540,57 @@ const ScheduleView = ({ db, tournamentDocPath, gender, players, schedule }) => {
     };
     
     const handleScoreChange = (matchId, player, value) => {
-        const score = value === '' ? '' : parseInt(value, 10);
         setScores(prev => ({
             ...prev,
-            [matchId]: { ...prev[matchId], [player]: isNaN(score) ? '' : score }
+            [matchId]: {
+                ...prev[matchId],
+                [player]: value
+            }
         }));
     };
     
     const handleUpdateScores = async () => {
         try {
             const batch = writeBatch(db);
-            const playerStats = players.reduce((acc, p) => {
-                acc[p.id] = { wins: 0, losses: 0, draws: 0 };
-                return acc;
-            }, {});
+            const playerStats = players.reduce((acc, p) => ({ ...acc, [p.id]: { wins: 0, losses: 0, draws: 0 } }), {});
 
             schedule.forEach(match => {
-                const currentScores = scores[match.id];
-                const s1 = currentScores.score1;
-                const s2 = currentScores.score2;
+                const matchScores = scores[match.id];
+                const s1 = matchScores && matchScores.player1 !== '' ? parseInt(matchScores.player1, 10) : null;
+                const s2 = matchScores && matchScores.player2 !== '' ? parseInt(matchScores.player2, 10) : null;
                 
-                if (s1 !== '' && s2 !== '') {
-                    const matchRef = doc(db, `${tournamentDocPath}/schedule`, match.id);
-                    let winner = null;
+                // Update match doc
+                const matchRef = doc(db, `${tournamentDocPath}/schedule`, match.id);
+                batch.update(matchRef, { score1: s1, score2: s2 });
+                
+                // Calculate stats
+                if (s1 !== null && s2 !== null) {
                     if (s1 > s2) {
-                        winner = 'player1';
-                        playerStats[match.player1.id].wins++;
-                        playerStats[match.player2.id].losses++;
+                        playerStats[match.player1Id].wins++;
+                        playerStats[match.player2Id].losses++;
                     } else if (s2 > s1) {
-                        winner = 'player2';
-                        playerStats[match.player2.id].wins++;
-                        playerStats[match.player1.id].losses++;
+                        playerStats[match.player2Id].wins++;
+                        playerStats[match.player1Id].losses++;
                     } else {
-                        winner = 'draw';
-                        playerStats[match.player1.id].draws++;
-                        playerStats[match.player2.id].draws++;
+                        playerStats[match.player1Id].draws++;
+                        playerStats[match.player2Id].draws++;
                     }
-                    batch.update(matchRef, { score1: s1, score2: s2, winner });
-                } else {
-                     const matchRef = doc(db, `${tournamentDocPath}/schedule`, match.id);
-                     batch.update(matchRef, { score1: null, score2: null, winner: null });
                 }
             });
 
-            Object.entries(playerStats).forEach(([playerId, stats]) => {
+            // Update player docs
+            Object.keys(playerStats).forEach(playerId => {
                 const playerRef = doc(db, `${tournamentDocPath}/players`, playerId);
-                batch.update(playerRef, stats);
+                batch.update(playerRef, playerStats[playerId]);
             });
 
             await batch.commit();
-            setModalContent({ title: 'Success', body: 'Scores and standings have been updated successfully!', onConfirm: null, confirmColor: 'bg-green-800 hover:bg-green-900' });
+            setModalContent({ title: 'Success', body: 'Scores and standings have been updated successfully!', onConfirm: null });
             setIsModalOpen(true);
 
         } catch (error) {
             console.error("Error updating scores: ", error);
-            setModalContent({ title: 'Update Failed', body: 'There was an error updating the scores. Please try again.', onConfirm: null, confirmColor: 'bg-purple-800 hover:bg-purple-900' });
+            setModalContent({ title: 'Update Failed', body: 'There was an error updating the scores. Please try again.', onConfirm: null });
             setIsModalOpen(true);
         }
     };
@@ -621,76 +601,75 @@ const ScheduleView = ({ db, tournamentDocPath, gender, players, schedule }) => {
             return acc;
         }, {});
     }, [schedule]);
-    
+
     const sortedStandings = useMemo(() => {
-        return [...players].sort((a,b) => b.wins - a.wins || a.losses - b.losses || b.name.localeCompare(a.name));
+        return [...players].sort((a, b) => {
+            if (b.wins !== a.wins) return b.wins - a.wins;
+            return a.losses - b.losses;
+        });
     }, [players]);
 
     return (
-        <div className="grid grid-cols-1 lg:grid-cols-5 gap-8">
+        <div className="grid grid-cols-1 lg:grid-cols-5 gap-6">
             <div className="lg:col-span-3">
                 <div className="flex justify-between items-center mb-4">
-                    <h3 className="text-2xl font-bold text-green-900">{gender} Schedule</h3>
-                    <button onClick={handleGenerateSchedule} className="flex items-center gap-2 bg-green-800 text-white font-bold py-2 px-4 rounded-md hover:bg-green-900 transition shadow-md active:scale-95">
-                        <Repeat size={16}/> {schedule.length > 0 ? "Regenerate" : "Generate"} Schedule
+                    <h3 className="text-xl font-semibold text-gray-700">{gender}'s Schedule</h3>
+                    <button onClick={handleGenerateSchedule} className="flex items-center gap-2 bg-[#6B46C1] text-white font-semibold py-2 px-4 rounded-md hover:bg-[#5a3a9e] transition shadow active:scale-95">
+                        <Repeat size={16} /> {schedule.length > 0 ? 'Regenerate' : 'Generate'} Schedule
                     </button>
                 </div>
-
-                {schedule.length === 0 ? (
-                    <div className="bg-white p-6 rounded-lg shadow-lg border-t-2 border-green-800/50 text-center">
-                        <p className="text-gray-600">
-                            {players.length < 2 
-                                ? "Add at least two players in the 'Players' tab to generate a schedule."
-                                : "No schedule generated yet. Click 'Generate Schedule' to begin."}
-                        </p>
-                    </div>
-                ) : (
+                {Object.keys(rounds).length > 0 ? (
                     <div className="space-y-6">
-                        {Object.entries(rounds).sort((a,b) => a[0] - b[0]).map(([roundNum, matches]) => (
-                            <div key={roundNum} className="bg-white p-4 rounded-lg shadow-lg border-t-2 border-green-800/50">
-                                <h4 className="font-bold text-xl text-green-900 mb-3">Round {roundNum}</h4>
+                        {Object.entries(rounds).map(([roundNum, matches]) => (
+                            <div key={roundNum}>
+                                <h4 className="font-bold text-lg mb-2 text-[#004D20]">Round {roundNum}</h4>
                                 <div className="space-y-2">
                                     {matches.map(match => (
-                                        <div key={match.id} className="grid grid-cols-12 items-center gap-2 p-2 rounded-md bg-stone-100">
-                                            <div className="col-span-5 text-right font-bold text-gray-700">{match.player1.name}</div>
-                                            <div className="col-span-1">
-                                                <input type="number" min="0" value={scores[match.id]?.score1 ?? ''} onChange={e => handleScoreChange(match.id, 'score1', e.target.value)} className="w-full text-center p-1 border-2 rounded-md"/>
+                                        <div key={match.id} className="bg-white p-3 rounded-lg shadow-sm grid grid-cols-5 items-center gap-2">
+                                            <div className="col-span-2 text-right font-medium">{match.player1}</div>
+                                            <div className="col-span-1 flex items-center justify-center gap-1">
+                                                <input type="number" min="0" value={scores[match.id]?.player1 || ''} onChange={(e) => handleScoreChange(match.id, 'player1', e.target.value)} className="w-10 text-center border-b-2" />
+                                                <span>-</span>
+                                                <input type="number" min="0" value={scores[match.id]?.player2 || ''} onChange={(e) => handleScoreChange(match.id, 'player2', e.target.value)} className="w-10 text-center border-b-2" />
                                             </div>
-                                            <div className="col-span-1 text-center text-gray-400 font-bold">-</div>
-                                            <div className="col-span-1">
-                                                <input type="number" min="0" value={scores[match.id]?.score2 ?? ''} onChange={e => handleScoreChange(match.id, 'score2', e.target.value)} className="w-full text-center p-1 border-2 rounded-md"/>
-                                            </div>
-                                            <div className="col-span-4 font-bold text-gray-700">{match.player2.name}</div>
+                                            <div className="col-span-2 text-left font-medium">{match.player2}</div>
                                         </div>
                                     ))}
                                 </div>
                             </div>
                         ))}
-                        <button onClick={handleUpdateScores} className="w-full bg-green-800 text-white font-bold py-3 rounded-lg hover:bg-green-900 shadow-lg transition active:scale-95">Update All Scores & Standings</button>
+                         <button onClick={handleUpdateScores} className="w-full mt-4 bg-green-600 text-white font-bold py-3 rounded-lg hover:bg-green-700 transition shadow-lg">
+                            Update All Scores & Standings
+                        </button>
+                    </div>
+                ) : (
+                    <div className="text-center bg-gray-50 p-8 rounded-lg">
+                        <p className="text-gray-600">No schedule has been generated for this division.</p>
+                        <p className="text-sm text-gray-500 mt-2">Add at least two players and click "Generate Schedule".</p>
                     </div>
                 )}
             </div>
             <div className="lg:col-span-2">
-                <h3 className="text-2xl font-bold text-green-900 mb-4">{gender} Standings</h3>
-                <div className="bg-white p-4 rounded-lg shadow-lg border-t-4 border-green-800 overflow-x-auto">
-                    <table className="w-full text-base text-left">
-                        <thead className="bg-green-800 text-white">
+                <h3 className="text-xl font-semibold text-gray-700 mb-4">{gender}'s Standings</h3>
+                <div className="bg-white p-4 rounded-lg shadow-md overflow-x-auto">
+                    <table className="w-full text-sm text-left">
+                        <thead className="bg-gray-100">
                             <tr>
-                                <th className="p-3 font-bold text-center w-12">Rank</th>
-                                <th className="p-3 font-bold">Player</th>
-                                <th className="p-3 font-bold text-center">W</th>
-                                <th className="p-3 font-bold text-center">L</th>
-                                <th className="p-3 font-bold text-center">D</th>
+                                <th className="p-2 font-semibold text-gray-600 text-center w-12">Rank</th>
+                                <th className="p-2 font-semibold text-gray-600">Player</th>
+                                <th className="p-2 font-semibold text-gray-600 text-center">W</th>
+                                <th className="p-2 font-semibold text-gray-600 text-center">L</th>
+                                <th className="p-2 font-semibold text-gray-600 text-center">D</th>
                             </tr>
                         </thead>
                         <tbody>
                             {sortedStandings.map((p, index) => (
-                                <tr key={p.id} className="border-b border-gray-200 hover:bg-green-50/50">
-                                    <td className="p-2 text-center font-bold text-green-900">{index + 1}</td>
-                                    <td className="p-2 font-bold text-gray-800">{p.name}</td>
-                                    <td className="p-2 text-center text-green-700 font-bold">{p.wins}</td>
-                                    <td className="p-2 text-center text-purple-700 font-bold">{p.losses}</td>
-                                    <td className="p-2 text-center text-gray-500 font-bold">{p.draws}</td>
+                                <tr key={p.id} className="border-b border-gray-100 hover:bg-gray-50">
+                                    <td className="p-2 text-center font-bold text-gray-700">{index + 1}</td>
+                                    <td className="p-2 font-medium text-gray-800">{p.name}</td>
+                                    <td className="p-2 text-center text-green-600 font-semibold">{p.wins}</td>
+                                    <td className="p-2 text-center text-red-600 font-semibold">{p.losses}</td>
+                                    <td className="p-2 text-center text-gray-500 font-semibold">{p.draws}</td>
                                 </tr>
                             ))}
                             {sortedStandings.length === 0 && (
